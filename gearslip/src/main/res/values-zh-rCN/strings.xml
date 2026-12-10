@@ -200,8 +200,6 @@
     <string name="car_right">右</string>
     <string name="car_left">左</string>
     <string name="car_autoplay">连接时自动播放</string>
-    <string name="car_more_lyrics">更多歌词来源</string>
-    <string name="car_more_lyrics_note">同时查询 BetterLyrics 和 KuGou，它们会收到歌曲名和歌手。关闭后只查询 LRCLIB。</string>
     <string name="car_spoken_directions">语音导航</string>
     <string name="car_spoken_directions_note">如果地图应用自己的语音已经在车上播放，请关闭此项。</string>
     <string name="car_phone_speech">使用手机的语音识别</string>
@@ -213,7 +211,7 @@
     <string name="car_vehicle_data_note">添加一个“车辆数据”磁贴：实时显示车辆传感器的原始数据。在您亲眼看到某个值变化之前，字段名称都只是猜测。</string>
     <string name="car_adaptive_video">自适应画质</string>
     <string name="car_adaptive_video_note">车机或其 Wi-Fi 跟不上时降低画质，跟得上时再提高。下次连接时生效。</string>
-    <string name="web_page_note">由车机上的浏览器应用显示。留空则打开 DuckDuckGo。下次连接时生效。</string>
+    <string name="web_page_note">由车内的浏览器应用显示。留空则打开带有你书签的起始页。下次连接时生效。</string>
     <string name="car_audio">车载音频</string>
     <string name="car_audio_bt">蓝牙（推荐）</string>
     <string name="car_audio_bt_sub">每次开车都不会询问，地图应用的语音也能在车上播放</string>
@@ -298,8 +296,7 @@
     <string name="update_dialog_status">版本 %1$s。%2$s。</string>
 
     <!-- About and support -->
-    <string name="about_give_regularly">每周或每月捐助</string>
-    <string name="about_bmac_sub" formatted="false">用银行卡捐助一次或每月捐助。Buy Me a Coffee 收取 5%</string>
+    <string name="about_bmac_sub" formatted="false">用银行卡捐助一次或每月捐助。</string>
     <string name="about_give_once">捐助一次</string>
     <string name="about_any_amount">任意金额，银行卡支付</string>
     <string name="about_monero_sub">打开钱包或复制地址</string>
@@ -358,7 +355,6 @@
 
     <!-- Donate prompt -->
     <string name="donate_title">很高兴这趟顺利</string>
-    <string name="donate_liberapay">在 Liberapay 上支持</string>
     <string name="donate_bmac">请我喝杯咖啡</string>
     <string name="donate_card">用银行卡捐助一次</string>
 
@@ -428,8 +424,6 @@
     <string name="carset_fit">适应屏幕</string>
     <string name="off">关</string>
     <string name="on">开</string>
-    <string name="carset_lyrics_from">歌词来源</string>
-    <string name="carset_more_sources">更多来源</string>
     <string name="carset_hide">隐藏</string>
     <string name="carset_show">显示</string>
     <string name="carset_phone">手机</string>
@@ -439,7 +433,7 @@
     <string name="carset_build">版本号</string>
     <string name="carset_whats_new_after">更新后显示新功能</string>
     <string name="carset_whats_new_after_sub">更新后车辆第一次连接时，显示一次更新内容列表。</string>
-    <string name="carset_web_default">DuckDuckGo（默认）- 点按以设置其他页面</string>
+    <string name="carset_web_default">起始页（默认）- 点按以设置网页</string>
     <string name="carset_web_note">由启动器中的浏览器应用显示。下次连接时生效。</string>
     <string name="carset_screen_fit">屏幕适配</string>
     <string name="carset_top">顶部</string>
@@ -458,7 +452,6 @@
     <string name="carset_px">%1$dpx</string>
 
     <!-- Car media app -->
-    <string name="media_open_on_phone">在手机上打开</string>
     <string name="media_now_playing">正在播放</string>
     <string name="media_up_next">接下来播放</string>
     <string name="media_browse">浏览</string>
@@ -468,7 +461,7 @@
     <string name="media_press_play">按播放键从上次停下的地方继续，或者在“浏览”中找点别的。</string>
 
     <string name="media_keeps_library">%1$s 不对外开放媒体库。</string>
-    <string name="media_needs_access">只要在手机上获得通知使用权，Gearslip 仍然可以控制它。请在“设置”&gt;“通知”&gt;“通知使用权”中允许。</string>
+    <string name="media_needs_access">Gearslip 获得通知使用权后仍可播放它。请在停车后到手机上允许。</string>
     <string name="media_not_running">%1$s 没有运行。</string>
     <string name="media_not_running_body">%1$s 通过 Gearslip 自己的播放器播放，但只在它在手机上打开时才行。打开一次，它就会在车上继续播放。</string>
     <string name="media_open_app">打开 %1$s</string>
@@ -658,7 +651,7 @@
     <string name="notif_title">通知</string>
     <string name="notif_clear_all">全部清除</string>
     <string name="notif_empty">暂时没有内容。手机上的新通知会显示在这里。</string>
-    <string name="notif_off">通知已关闭。请在手机的“设置”&gt;“通知”&gt;“通知使用权”中允许 Gearslip。</string>
+    <string name="notif_off">Gearslip 需要通知使用权才能在这里显示通知。请在停车后到手机上允许。</string>
     <string name="notif_replied">已回复</string>
 
     <!-- Messages -->
@@ -826,4 +819,138 @@
     <string name="settings_language">语言</string>
     <string name="settings_language_phone">与手机相同</string>
     <string name="player_next_chapter">下一章</string>
+    <string name="allow_on_phone">在手机上允许</string>
+    <string name="app_all_apps">所有应用</string>
+    <string name="bt_address_car_note">停车后，请在手机上完成一个设置步骤。</string>
+    <string name="bt_address_card_body">有些汽车只有知道手机的蓝牙地址才会保持连接。Android 不让应用读取它，所以请从“关于手机”中复制。在那里长按蓝牙地址，点按“复制”，然后返回。</string>
+    <string name="bt_address_card_title">让%1$s认出这部手机</string>
+    <string name="bt_address_not_now">以后再说</string>
+    <string name="bt_address_open">打开“关于手机”</string>
+    <string name="bt_address_type">改为手动输入</string>
+    <string name="bt_address_use_body">Gearslip 会把它传给你的汽车，让汽车知道这就是已配对的手机。</string>
+    <string name="bt_address_use_title">使用这个蓝牙地址？</string>
+    <string name="bt_address_your_car">你的汽车</string>
+    <string name="car_apps_finding">正在查找应用…</string>
+    <string name="car_apps_none">未找到车载应用</string>
+    <string name="car_apps_sub">选择在车上显示哪些应用</string>
+    <string name="car_audio_blocked">%1$s 不允许其他应用播放它的声音，所以无法通过 Gearslip 传到车上。请换一个音乐应用试试。</string>
+    <string name="car_audio_switched">这辆车在 Gearslip 运行时会关闭蓝牙音乐，所以现在音乐改由 Gearslip 传输。请在手机上允许弹出的请求。</string>
+    <string name="car_autoplay_note">汽车连接后，从上次停下的地方继续播放音乐。</string>
+    <string name="car_density">车载屏幕密度</string>
+    <string name="car_density_note">文字和控件更大，应用内也一样。试试在尺寸为“普通”时设为 200 DPI。重新连接汽车或重新打开预览即可生效。如果控件被裁切，请选择更低的 DPI 或“跟随汽车”。</string>
+    <string name="car_directions_over_music">通过音乐声道播报导航</string>
+    <string name="car_directions_over_music_note">适用于语音播报后会断开连接或重启的汽车。Gearslip 会把每条播报混入音乐，而不使用汽车的导航声道。</string>
+    <string name="car_experimental_note">仍在测试中的功能。不一定适用于所有汽车。</string>
+    <string name="car_player_beside_map_note">点按停靠按钮时播放器停靠到的地图一侧。</string>
+    <string name="carset_advanced">高级</string>
+    <string name="carset_experimental_heading">实验性功能</string>
+    <string name="carset_fit_needs_car">连接汽车后才能为它保存此调整。</string>
+    <string name="choice_density_car">跟随汽车</string>
+    <string name="choice_density_dpi">%1$d DPI</string>
+    <string name="choice_density_custom">自定义…</string>
+    <string name="dialer_missed">未接 · %1$s</string>
+    <string name="dialer_no_recents">没有最近通话。</string>
+    <string name="dialer_recents">最近</string>
+    <string name="dialer_recents_needs_permission">Gearslip 需要“通话记录”权限才能列出最近通话。</string>
+    <string name="help_bluetooth_first">先连蓝牙，再插线。</string>
+    <string name="help_bluetooth_first_detail">如果蓝牙音乐连不上，请先让汽车通过蓝牙找到手机，然后再插上数据线。有些汽车在先插线时会出错。</string>
+    <string name="help_usb_data">允许 USB 数据传输。</string>
+    <string name="help_usb_data_detail">GrapheneOS 可以阻止 USB 端口的数据传输。如果 USB-C 端口控制设为“仅充电”，即使使用数据线，汽车也永远看不到手机。请设为允许数据传输。</string>
+    <string name="launcher_in_car">此设备已连接到汽车，所以 Gearslip 显示在汽车屏幕上。</string>
+    <string name="launcher_open_gearslip">打开 Gearslip</string>
+    <string name="nav_arrival">到达</string>
+    <string name="nav_lane_any">任意车道</string>
+    <string name="nav_lane_from_left">走左起第 %1$d 条车道</string>
+    <string name="nav_lane_from_right">走右起第 %1$d 条车道</string>
+    <plurals name="nav_lane_left">
+        <item quantity="other">走左侧 %d 条车道</item>
+    </plurals>
+    <string name="nav_lane_middle">走中间车道</string>
+    <string name="nav_lane_middle_lanes">走中间几条车道</string>
+    <plurals name="nav_lane_right">
+        <item quantity="other">走右侧 %d 条车道</item>
+    </plurals>
+    <string name="nav_to_go">剩余</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_policy_sub">Gearslip 发送什么、发给谁、为什么</string>
+    <string name="settings_bt_address">手机的蓝牙地址</string>
+    <string name="settings_bt_address_hint">从 Android 设置的“关于手机”中复制。Gearslip 会把它传给汽车，让汽车知道连着数据线的手机就是已配对的那部。</string>
+    <string name="settings_bt_address_invalid">这不是蓝牙地址。蓝牙地址形如 12:34:56:78:9A:BC。</string>
+    <string name="settings_bt_address_off">未设置。仅用于 Gearslip 连接时会断开蓝牙的汽车。</string>
+    <string name="settings_use_as_launcher">用作启动器</string>
+    <string name="settings_use_as_launcher_off">适用于车机或仪表台上的平板。Gearslip 的车载界面会成为此设备的主屏幕。</string>
+    <string name="settings_use_as_launcher_on">Gearslip 可以作为此设备的主屏幕。请在“默认主屏幕应用”中选择它。</string>
+    <string name="status_no_car">手机正在充电，但没有汽车响应。有些数据线只能充电；请换一根能传输数据的线。</string>
+    <string name="status_no_car_graphene">手机正在充电，但没有汽车响应。请检查“安全和隐私”中的 USB-C 端口控制是否允许数据传输，而不是设为“仅充电”。</string>
+    <string name="status_open_settings">打开设置</string>
+    <string name="status_stuck_cable">汽车还没有显示 Gearslip。拔下数据线，等几秒钟后重新插上。如果反复出现，请换一根数据线或 USB 接口，并在 issue 中分享日志。</string>
+    <string name="status_stuck_wireless">汽车还没有显示 Gearslip。请关闭汽车再重新启动，或改用数据线连接。如果反复出现，请在 issue 中分享日志。</string>
+    <string name="update_installed_text">已在未连接汽车时通过 Wi-Fi 安装。</string>
+    <string name="update_installed_title">Gearslip 已更新到 %1$s</string>
+    <string name="update_silent">自动安装更新</string>
+    <string name="update_silent_sub">仅正式版本，通过 Wi-Fi，在未连接汽车时安装</string>
+    <string name="assist_listening">正在聆听…</string>
+    <string name="assist_one_moment">请稍候…</string>
+    <string name="assist_examples">试试说“navigate home”，或“play”加歌手名。说“help”查看更多。</string>
+    <string name="assist_grant">授权</string>
+    <string name="density_custom_title">自定义密度</string>
+    <string name="density_custom_label">DPI</string>
+    <string name="density_custom_note">输入 %1$d 到 %2$d 之间的任意值。数值越小，屏幕上显示的内容越多；越大，所有内容越大。</string>
+    <string name="web_add_bookmark">添加</string>
+    <string name="web_done">完成</string>
+    <string name="web_remove_bookmark">移除 %1$s</string>
+    <string name="web_bookmark_added">已添加到起始页</string>
+    <string name="web_bookmark_removed">已从起始页移除</string>
+    <string name="web_bookmark_this">添加到起始页</string>
+    <string name="web_remove_this_bookmark">从起始页移除</string>
+    <string name="browser_search_engine">搜索引擎</string>
+    <string name="browser_bookmarks">书签</string>
+    <string name="browser_bookmarks_note">以图块形式显示在浏览器的起始页上。你也可以从任何浏览器把网页分享到 Gearslip。</string>
+    <string name="browser_add_bookmark">添加书签</string>
+    <string name="browser_bookmark_name">名称</string>
+    <string name="browser_bookmark_address">网址</string>
+    <string name="browser_remove">移除</string>
+    <string name="browser_adblock">拦截广告和跟踪器</string>
+    <string name="browser_adblock_note">使用过滤列表，每周通过 Wi-Fi 从发布它们的网站更新。</string>
+    <string name="browser_youtube">拦截 YouTube 视频广告</string>
+    <string name="browser_youtube_note">跳过视频中的广告。YouTube 经常变化，如果视频无法播放，请关闭此项。</string>
+    <string name="browser_filter_lists">过滤列表</string>
+    <string name="browser_add_list">添加过滤列表</string>
+    <string name="browser_list_address">列表网址</string>
+    <string name="browser_list_note">任何 Adblock Plus 格式的列表，例如针对你的语言或地区的列表。</string>
+    <string name="browser_update_lists">立即更新列表</string>
+    <string name="browser_lists_status">%1$d 条规则，%2$s更新</string>
+    <string name="browser_lists_never">%1$d 条规则，来自 Gearslip 内置的副本</string>
+    <string name="browser_updating">正在更新…</string>
+    <string name="browser_update_failed">无法更新。%1$s</string>
+    <string name="browser_shared_added">已添加到 Gearslip 起始页</string>
+    <string name="browser_shared_not_url">这不是网址</string>
+    <string name="browser_share_label">Gearslip 起始页</string>
+    <string name="summary_adblock_on">拦截广告</string>
+    <string name="summary_adblock_off">不拦截广告</string>
+    <string name="car_nav_mic">麦克风按钮</string>
+    <string name="car_nav_mic_note">导航栏中的助理按钮。车辆自带的语音按钮始终可用。</string>
+    <string name="car_apps_add">添加应用</string>
+    <string name="car_apps_add_note">适用于车上没有列出的应用：其音乐通过 Gearslip 的播放器播放，或其消息显示在“消息”中。</string>
+    <string name="car_apps_add_pick">选择应用</string>
+    <string name="car_apps_add_as">将 %1$s 显示为</string>
+    <string name="car_apps_as_media">音乐和音频</string>
+    <string name="car_apps_as_media_note">正在播放的内容，可播放、暂停和跳过。没有可浏览的媒体库。</string>
+    <string name="car_apps_as_messaging">消息</string>
+    <string name="car_apps_as_messaging_note">朗读其通知，并可回复。</string>
+    <string name="car_apps_added_by_you">由你添加</string>
+    <string name="car_apps_remove">移除 %1$s</string>
+    <string name="cert_link">从链接下载</string>
+    <string name="cert_link_sub">从你粘贴的地址下载你信任的证书文件</string>
+    <string name="cert_link_title">从链接获取证书</string>
+    <string name="cert_link_note">粘贴 .p12 文件的地址，或 PEM、DER 格式的证书和密钥的地址。Gearslip 会把它转换成汽车需要的格式。</string>
+    <string name="cert_link_label">证书或 .p12 链接</string>
+    <string name="cert_link_key">私钥链接</string>
+    <string name="cert_link_key_note">这是没有密钥的证书。请同时粘贴密钥的链接。</string>
+    <string name="cert_link_password">密码</string>
+    <string name="cert_link_password_note">此文件有密码。</string>
+    <string name="cert_link_download">下载</string>
+    <string name="cert_link_again">重新下载</string>
+    <string name="cert_link_done">已下载并转换。将在下次连接时使用。</string>
+    <string name="cert_link_failed">无法使用。%1$s</string>
 </resources>

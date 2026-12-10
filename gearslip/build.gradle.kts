@@ -24,6 +24,36 @@ val keystoreProperties = Properties().apply {
     ).firstOrNull { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// The version comes from the newest v* git tag, so a build can never disagree with its tag. A
+// build of the tagged commit is named after it ("0.4.0-beta"); anything later adds the commits
+// since and the commit ("0.4.0-beta+3.ba4374e"), so a test build can't pass for a release.
+// The version code is worked out from the numbers, ((major*100 + minor)*100 + patch)*10 + stage,
+// where stage is 1 for alpha, 2 for beta and 9 for a finished release. It only ever goes up as
+// long as minor and patch stay under 100. Changelog entries use the same number.
+class GitVersion(val name: String, val code: Int)
+
+val gitVersion: GitVersion = run {
+    val described = runCatching {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--match", "v*", "--abbrev=7")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrNull().orEmpty()
+    val match = Regex("""^v((\d+)\.(\d+)\.(\d+)(?:-([A-Za-z]+))?)(?:-(\d+)-g([0-9a-f]+))?$""").find(described)
+        ?: return@run GitVersion("0.0.0-dev", 1) // no git or no tags, e.g. a source download
+    val (base, major, minor, patch, suffix, since, commit) = match.destructured
+    val stage = when (suffix.lowercase()) {
+        "" -> 9
+        "beta" -> 2
+        "alpha" -> 1
+        else -> 0
+    }
+    GitVersion(
+        name = if (since.isEmpty()) base else "$base+$since.$commit",
+        code = ((major.toInt() * 100 + minor.toInt()) * 100 + patch.toInt()) * 10 + stage,
+    )
+}
+
 // Keeps build output out of the module folder: <root>/build/gearslip/... instead of
 // <root>/gearslip/build/..., so everything this project produces lands under one
 // root-level build/ directory. Set before android {}, which works out the path to R8's default
@@ -38,9 +68,9 @@ android {
         applicationId = "app.seb3thehacker.gearslip"
         minSdk = 31
         targetSdk = 37
-        versionCode = 15
+        versionCode = gitVersion.code
         // -PgearslipVersionName=0.1.99-test makes a build that thinks it's older, to try the updater.
-        versionName = project.findProperty("gearslipVersionName")?.toString() ?: "0.3.40-alpha"
+        versionName = project.findProperty("gearslipVersionName")?.toString() ?: gitVersion.name
         manifestPlaceholders["appLabel"] = "Gearslip"
         // Where opted-in phones send their daily usage note: the stats-worker/ Worker's address,
         // set as gearslipStatsUrl in gradle.properties. Left empty, nothing is ever sent.
@@ -89,18 +119,30 @@ android {
 
     buildFeatures {
         buildConfig = true
+        // IShellService, the part of Gearslip that Shizuku runs with adb's powers.
+        aidl = true
     }
 
     // Lists each language that has a translation in the app's locale config, so Android 13+
     // offers it under the system's per-app languages. English is the unqualified default
     // (res/resources.properties).
+    //
+    // Only languages that are mostly translated ship, so the app never comes up half in English.
+    // Danish and Estonian are still early on Weblate; add them here once they're close to done.
     androidResources {
         generateLocaleConfig = true
+        localeFilters += listOf(
+            "en", "ar", "cs", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt-rBR", "ro", "ru",
+            "sv", "tr", "uk", "zh-rCN",
+        )
     }
 
     lint {
         // Weblate fills languages in a string at a time; the rest fall back to English.
         disable += "MissingTranslation"
+        // A string dropped from English stays in the languages until Weblate's Cleanup add-on
+        // removes it there, and those files are Weblate's alone, so that gap mustn't fail a build.
+        warning += "ExtraTranslation"
     }
 
     compileOptions {
@@ -109,10 +151,15 @@ android {
     }
 
     defaultConfig {
-        // Speech-to-text (sherpa-onnx, in jniLibs) ships for 64-bit ARM only: every phone
-        // Gearslip runs on, and one copy of the native library instead of four.
-        ndk { abiFilters += "arm64-v8a" }
+        // Speech-to-text (sherpa-onnx 1.13.8, static-link-onnxruntime build, in jniLibs) is the
+        // only native code. One APK for all three, since the updater takes the release's only APK;
+        // 32-bit x86 is left out, nothing that drives a car runs it.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
+    // Compressed, the three copies cost a 33 MB download instead of 75 MB; the phone unpacks
+    // only its own at install.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     testOptions {
         // GearslipLog calls android.util.Log, which is a stub on the local JVM.
@@ -146,6 +193,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     // Used from the host side, not the app side: Gearslip renders other apps' templates rather
@@ -154,7 +202,18 @@ dependencies {
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
     implementation(libs.androidx.media)
+    // Document-start scripts, so the ad blocker hides ad slots before a page first paints.
+    implementation(libs.androidx.webkit)
+    // The map behind a place list (PlaceListMapTemplate), which the host draws, not the app.
+    implementation(libs.maplibre.android)
+    // Shizuku, Apache 2.0. Optional: everything works without it, it only skips setup steps.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+    // Lottie, Apache 2.0: plays the animated Meteocons weather icons in assets/meteocons (MIT).
+    implementation(libs.lottie.compose)
     testImplementation(libs.junit)
+    // Android's own org.json is a stub in unit tests; the real one parses Gearslip app screens there.
+    testImplementation(libs.org.json)
 }
 
 tasks.withType<KotlinJvmCompile>().configureEach {

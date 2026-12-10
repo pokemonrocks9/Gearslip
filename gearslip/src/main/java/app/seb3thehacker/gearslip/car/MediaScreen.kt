@@ -99,6 +99,7 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
     val search by media.search.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(Tab.NOW_PLAYING) }
     var searching by remember { mutableStateOf(false) }
+    var itemMenu by remember { mutableStateOf<ItemMenuTarget?>(null) }
 
     // The connection outlives this screen: the home screen's player is the same one.
     LaunchedEffect(app) { CarServices.openMedia(app) }
@@ -107,6 +108,8 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
     val art = rememberArt(now)
 
     // The theme's background, with the cover's colours glowing faintly behind the cover on the left.
+    val itemActions by media.itemActions.collectAsStateWithLifecycle()
+    androidx.compose.runtime.CompositionLocalProvider(LocalItemMenu provides { itemMenu = it }, LocalItemActions provides itemActions) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (phase == CarMedia.Phase.READY && !searching) AlbumGlow(art, Modifier.fillMaxSize(), wide = true)
         if (phase != CarMedia.Phase.READY) {
@@ -117,7 +120,7 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
                         CarMedia.Rejection.NEEDS_NOTIFICATION_ACCESS -> Notice(
                             stringResource(R.string.media_keeps_library, app.label),
                             stringResource(R.string.media_needs_access),
-                            action = stringResource(R.string.media_open_on_phone) to {
+                            action = stringResource(R.string.allow_on_phone) to {
                                 val app = context.applicationContext
                                 runCatching {
                                     app.startActivity(
@@ -162,6 +165,7 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
                 },
                 onClose = { searching = false },
             ) }
+            itemMenu?.let { ItemMenu(it, media) { itemMenu = null } }
             return@Surface
         }
 
@@ -199,17 +203,23 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-            // A small screen, or a big one at Extra large size, has no room for two columns: the
-            // app and the tabs share one bar, and a list takes the whole width. The nav bar keeps
-            // the controls, so nothing is lost.
-            if (maxWidth < NARROW_WIDTH || maxHeight - barInset < NARROW_HEIGHT) {
+            // A small or short screen, or a big one at Extra large size, has no room for two
+            // columns: the app and the tabs share one bar, and a list takes the whole width. The
+            // nav bar keeps the controls, so nothing is lost.
+            if (LocalShortScreen.current || maxWidth < NARROW_WIDTH || maxHeight - barInset < NARROW_HEIGHT) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIdentity(app, onExit, Modifier.widthIn(max = 180.dp))
+                        // On a short screen, a folder's way back up takes the app's place here
+                        // rather than a row of its own over the list.
+                        if (LocalShortScreen.current && tab == Tab.BROWSE && (media.canGoUp || browse.trail.isNotEmpty())) {
+                            BrowseUp(browse, media, Modifier.widthIn(max = 280.dp))
+                        } else {
+                            AppIdentity(app, onExit, Modifier.widthIn(max = 180.dp))
+                        }
                         Row(
                             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -249,6 +259,8 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
                 }
             }
         }
+        itemMenu?.let { ItemMenu(it, media) { itemMenu = null } }
+    }
     }
 }
 
@@ -259,15 +271,21 @@ fun MediaScreen(app: MediaApp, onExit: () -> Unit) {
 @Composable
 private fun AppIdentity(app: MediaApp, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val icon = remember(app) { findEntry(app.component.flattenToString())?.icon }
+    val navigator = LocalCarNavigator.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        GsIconButton(Icons.Filled.ArrowBack, stringResource(R.string.back), onExit, size = 44.dp)
-        Spacer(Modifier.width(14.dp))
+        // Shown on the same terms as every other screen's header: only when it leads somewhere
+        // the nav bar doesn't.
+        if (navigator.backLeadsSomewhere) {
+            GsIconButton(Icons.Filled.ArrowBack, stringResource(R.string.back), onExit)
+            Spacer(Modifier.width(12.dp))
+        }
         icon?.let {
             Image(it, null, Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)))
             Spacer(Modifier.width(10.dp))
         }
         Text(
-            app.label.lowercase().replaceFirstChar { it.titlecase() },
+            // As the app writes it: recasing turned NewPipe into "Newpipe" and TIDAL into "Tidal".
+            app.label,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -638,7 +656,14 @@ internal fun Notice(title: String, detail: String?, action: Pair<String, () -> U
 internal fun NowPlayingPage(now: NowPlaying, media: CarMedia, modifier: Modifier, padded: Boolean = true) {
     BoxWithConstraints(if (padded) modifier.padding(horizontal = 24.dp, vertical = 8.dp) else modifier) {
         val art = rememberArt(now)
-        if (maxWidth >= 520.dp && maxHeight >= 260.dp) {
+        if (LocalShortScreen.current) {
+            // A short screen: the controls on the driver's side, the cover as tall as the page beside them.
+            val cover = minOf(maxHeight, maxWidth * 0.4f)
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                ShortControls(now, media, Modifier.weight(1f).fillMaxHeight())
+                CoverArt(art, Modifier.width(cover).fillMaxHeight())
+            }
+        } else if (maxWidth >= 520.dp && maxHeight >= 260.dp) {
             val artWidth = minOf(maxHeight, (maxWidth - 24.dp) * 0.4f)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 CoverArt(art, Modifier.width(artWidth).fillMaxHeight())
@@ -694,7 +719,7 @@ private fun StageControls(now: NowPlaying, media: CarMedia, modifier: Modifier) 
                 Text(
                     now.title.ifEmpty { stringResource(R.string.media_nothing_playing) },
                     style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     autoSize = TextAutoSize.StepBased(
                         minFontSize = if (compact) 20.sp else 22.sp,
                         maxFontSize = MaterialTheme.typography.displaySmall.fontSize,
@@ -715,7 +740,7 @@ private fun StageControls(now: NowPlaying, media: CarMedia, modifier: Modifier) 
                     )
                 }
             }
-            PlayerProgress(now, media, Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 12.dp), showTimes = showTimes)
+            PlayerProgress(now, media, Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 12.dp), showTimes = showTimes, timeStyle = MaterialTheme.typography.titleLarge)
             // What's left goes to the buttons: play takes about half of it, the row below a third,
             // and neither grows past what a row of them fits across.
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -749,7 +774,7 @@ private fun NowPlayingControls(now: NowPlaying, media: CarMedia, modifier: Modif
                 Text(
                     now.title.ifEmpty { stringResource(R.string.media_nothing_playing) },
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     listOf(now.artist, now.album).filter { it.isNotEmpty() }.joinToString(" - "),
@@ -764,9 +789,38 @@ private fun NowPlayingControls(now: NowPlaying, media: CarMedia, modifier: Modif
                     )
                 }
             }
-            PlayerProgress(now, media, Modifier.fillMaxWidth(), showTimes = showTimes)
+            PlayerProgress(now, media, Modifier.fillMaxWidth(), showTimes = showTimes, timeStyle = MaterialTheme.typography.titleLarge)
             TransportRow(now, media, skip = if (compact) 48.dp else 60.dp, modifier = Modifier.fillMaxWidth())
             PlayModeRow(now, media, size = if (compact) 46.dp else 56.dp, modifier = Modifier.fillMaxWidth(), maxOther = 2)
+        }
+    }
+}
+
+/**
+ * [NowPlayingControls] for a short screen, which has width to spare but little height: the title
+ * and seek bar, then the transport and like, shuffle and repeat side by side in one row.
+ */
+@Composable
+private fun ShortControls(now: NowPlaying, media: CarMedia, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+        // The title gives up its height first and scrolls, so the controls never leave the screen.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Text(
+                now.title.ifEmpty { stringResource(R.string.media_nothing_playing) },
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOf(now.artist, now.album).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            now.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, maxLines = 2) }
+        }
+        PlayerProgress(now, media, Modifier.fillMaxWidth(), timeStyle = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TransportRow(now, media, skip = 48.dp, modifier = Modifier.weight(1f))
+            PlayModeRow(now, media, size = 44.dp, modifier = Modifier.weight(1f), maxOther = 2)
         }
     }
 }
@@ -797,14 +851,14 @@ private fun CompactPlayer(now: NowPlaying, media: CarMedia, art: android.graphic
                     Text(
                         now.artist,
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
-        PlayerProgress(now, media, Modifier.fillMaxWidth())
+        PlayerProgress(now, media, Modifier.fillMaxWidth(), timeStyle = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         TransportRow(now, media, skip = 54.dp, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))

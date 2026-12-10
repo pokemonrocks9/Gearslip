@@ -69,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -170,6 +172,7 @@ internal fun CarNavBar(navigator: CarNavigator) {
     // the screen above rather than a panel on it. Over the player it's see-through, so the
     // cover's glow carries on behind it.
     val overPlayer = navigator.current == CarScreen.Media
+    val navMic by CarSettings.navMic.collectAsState()
     Surface(color = if (overPlayer) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(NAV_BAR_HEIGHT).padding(horizontal = 10.dp)) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -182,8 +185,10 @@ internal fun CarNavBar(navigator: CarNavigator) {
                 NavHomeOrApps(navigator, entries, running)
                 Spacer(Modifier.width(6.dp))
                 NavSplitButton(navigator)
-                Spacer(Modifier.width(6.dp))
-                NavAssistantIcon()
+                if (navMic) {
+                    Spacer(Modifier.width(6.dp))
+                    NavAssistantIcon()
+                }
 
                 // Pinned shortcuts, then whatever else is open right now. A pinned app that's also
                 // open stays in its pinned spot, marked with a dot, instead of showing up twice.
@@ -282,9 +287,11 @@ private fun NavHomeOrApps(navigator: CarNavigator, entries: List<Entry>, running
     val selected = false
     val navId = running.entries.firstOrNull { it.value == RunningSlot.NAV }?.key
     val navEntry = navId?.let { id -> entries.find { it.componentId == id } }
+    val backdrop = rememberBackdrop(navEntry?.icon)
     GsIconBox(
         { navigator.home() },
-        colors = navColors(selected),
+        colors = if (backdrop != null) GsColors(backdrop, if (backdrop.luminance() > 0.5f) Color.Black else Color.White)
+        else navColors(selected),
         latched = selected,
         onLongClick = navId?.let { id -> { navigator.showAppMenu(id) } },
     ) {
@@ -378,10 +385,16 @@ private fun NavAppIcon(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // The whole button wears the colour its icon is drawn on; the open app's is a little brighter.
+    val backdrop = rememberBackdrop(entry.icon)
     GsIconBox(
         onClick,
         Modifier.size(44.dp),
-        colors = if (showing) GsColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
+        colors = if (backdrop != null) GsColors(
+            if (showing) backdrop else backdrop.copy(alpha = 0.8f).compositeOver(scheme.surface),
+            if (backdrop.luminance() > 0.5f) Color.Black else Color.White,
+        )
+        else if (showing) GsColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
         else GsColors(scheme.surfaceVariant, scheme.onSurfaceVariant),
         latched = showing,
         onLongClick = onLongClick,
@@ -396,7 +409,8 @@ private fun NavAppIcon(
                     .padding(bottom = 2.dp)
                     .size(width = 12.dp, height = 3.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(scheme.primary),
+                    // Dark on a bright button, light on a dark one, so it never blends in.
+                    .background(if (backdrop != null) (if (backdrop.luminance() > 0.5f) Color.Black else Color.White) else scheme.primary),
             )
         }
     }
@@ -592,9 +606,13 @@ private fun NavNowPlaying(navigator: CarNavigator, selected: Boolean, modifier: 
     val phase by media.phase.collectAsState()
     val now by media.now.collectAsState()
     if (phase != CarMedia.Phase.READY || !now.isActive) return
-    // Docked beside the map, the player is already on screen - the pill steps aside for it. The
-    // split button by Home/Apps puts it back.
-    if (navigator.sidePanel == SidePanel.CONTROLS && navigator.current == CarScreen.Home) return
+    // Docked beside the map, the player is already on screen, so the pill carries what the
+    // player leaves out - like, shuffle, repeat and lyrics. The split button by Home/Apps is what
+    // puts the player away.
+    if (navigator.sidePanel == SidePanel.CONTROLS && navigator.current == CarScreen.Home) {
+        DockedPill(navigator, now, selected, modifier)
+        return
+    }
     // The media screen is the full player already; the pill would only repeat its controls.
     if (navigator.current == CarScreen.Media) return
     val context = LocalContext.current
@@ -688,6 +706,36 @@ private fun NavNowPlaying(navigator: CarNavigator, selected: Boolean, modifier: 
                             .background(onPill.copy(alpha = 0.7f)),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The pill while the player is docked: like, shuffle, repeat and lyrics. Sits on the player's
+ * side of the bar, under the player; the split button by Home/Apps closes the player.
+ */
+@Composable
+private fun DockedPill(navigator: CarNavigator, now: app.seb3thehacker.gearslip.media.NowPlaying, selected: Boolean, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val playerLeft by CarSettings.playerLeft.collectAsState()
+    Box(modifier.fillMaxWidth(), contentAlignment = if (playerLeft) Alignment.CenterStart else Alignment.CenterEnd) {
+        Surface(
+            modifier = Modifier.height(44.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = if (selected) scheme.primaryContainer else scheme.secondaryContainer,
+            contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
+        ) {
+            PlayModeRow(
+                now, CarServices.media, size = 36.dp,
+                modifier = Modifier.fillMaxHeight().padding(horizontal = 4.dp),
+                arrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GsIconButton(
+                    androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.lyrics_24),
+                    stringResource(R.string.storage_lyrics), navigator::showSideLyrics,
+                    size = 36.dp, iconSize = 20.dp,
+                )
             }
         }
     }

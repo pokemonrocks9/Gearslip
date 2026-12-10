@@ -69,16 +69,28 @@ object WirelessLink {
     private const val MSG_START_RESPONSE = 7
     private const val MSG_PING = 8
     private const val MSG_PONG = 9
+    /** Newer Harman and Volvo units open with one message holding the whole start (issue #129). */
+    private const val MSG_BUNDLED_START = 11
+    /** Its session key, Wi-Fi name, password and BSSID, and the car's ID. */
+    private val BUNDLED_START_PRIVATE = setOf("3", "5.1", "5.2", "5.3", "6.4")
 
     private const val LISTEN_MS = 120_000 // time to reconnect the phone from the car's Bluetooth menu
     private const val TCP_TRIES = 12 // about a minute: a car's projection listener can start well after its Wi-Fi
     private const val WIFI_WAIT_MS = 60_000
     private const val KNOCK_MS = 8_000L // some cars publish their service only a while after Bluetooth connects
+    private const val FIRST_KNOCK_MS = 2_000L // clear of what the car opens as Bluetooth connects
+    private const val KNOCK_TIMEOUT_MS = 5_000L // a call left hanging keeps the car from calling us
     private const val START_RETRIES = 3
     private const val RETRY_PAUSE_MS = 2_000L
 
     /** Set by the activity: starts a session on the car's socket. */
     @Volatile var onConnected: ((Socket) -> Unit)? = null
+
+    /** Set by the activity: a start-up ended without reaching the car, so the cable can have a go. */
+    @Volatile var onGaveUp: (() -> Unit)? = null
+
+    /** Set by the activity: whether the session on the socket still waits for the car's first message. */
+    @Volatile var sessionWaiting: (() -> Boolean)? = null
 
     @Volatile private var rfcomm: BluetoothSocket? = null
     @Volatile private var listener: BluetoothServerSocket? = null
@@ -92,6 +104,8 @@ object WirelessLink {
     @Volatile private var lostNetwork: Network? = null
     /** The car network asked for or joined, until Android says it's gone or never came. */
     @Volatile private var activeSsid: String? = null
+    /** The car's network once joined, for connecting again on it. */
+    @Volatile private var joinedNet: Network? = null
     /** Bumped on each Wi-Fi join and on stop, so an older run of TCP tries ends instead of racing the new one. */
     @Volatile private var tcpRun = 0
     /** The socket reached the car's projection: whatever ends the start-up now, it isn't retried. */
@@ -113,6 +127,7 @@ object WirelessLink {
     fun start(context: Context, device: BluetoothDevice) {
         stop(context)
         val app = context.applicationContext
+        WirelessAuto.driveStarted(app, device.address)
         worker = Thread({
             // A test feature: anything unexpected ends the attempt, not the app.
             try {
@@ -136,7 +151,10 @@ object WirelessLink {
             tryAndRetry(context, device, me)
         } finally {
             // A newer start-up has the service now; stop() already ended this one's.
-            if (worker === me) WirelessKeepAlive.stop(context)
+            if (worker === me) {
+                WirelessKeepAlive.stop(context)
+                if (!handedOver) onGaveUp?.invoke()
+            }
         }
     }
 
@@ -195,6 +213,7 @@ object WirelessLink {
         }
         network = null
         activeSsid = null
+        joinedNet = null
     }
 
     /** A stable id for this phone as this app sees it, standing in for the serial a real phone sends. */
@@ -212,7 +231,9 @@ object WirelessLink {
             // A running scan slows the connect, but stopping one needs BLUETOOTH_SCAN on Android
             // 12+, which Gearslip doesn't ask for. Gearslip never scans, so skipping it is fine.
             runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter?.cancelDiscovery() }
-            device.createRfcommSocketToServiceRecord(AA_UUID).also { it.connect() }
+            // Listening from the start, and calling the car's own service only after a moment: a
+            // call the instant Bluetooth connected crossed a SOOEMAKA's own and hung for a minute.
+            waitForCar(context, device, name) ?: return false
         } catch (e: SecurityException) {
             log.e("Bluetooth: permission refused while opening the channel on $name", e)
             SessionStatus.failed(
@@ -221,11 +242,6 @@ object WirelessLink {
                     "settings, then try again.",
             )
             return false
-        } catch (e: IOException) {
-            // Most factory head units publish no service of their own: they look for the phone's
-            // and connect to it, so wait for the car instead.
-            log.i("Bluetooth: $name has no Android Auto service to call (${e.message}); waiting for it to call us")
-            waitForCar(context, device, name) ?: return false
         }
         rfcomm = socket
         log.i("Bluetooth: channel open")
@@ -272,6 +288,17 @@ object WirelessLink {
                         val port = Wire.varint(f, 2)?.toInt() ?: 0
                         log.i("<- StartRequest: projection at $ip:$port")
                         target = ip to port
+                        // The car asks again while the connection it got still hasn't heard from
+                        // it: it started its side over, and waits on a fresh connection. Issue #18:
+                        // a Bolt left Gearslip waiting 88 seconds on the old one, then hung up.
+                        // A session already under way is left alone.
+                        val net = joinedNet
+                        if (net != null && activeSsid != null && handedOver && sessionWaiting?.invoke() == true) {
+                            log.w("the car asked again while the connection still waits for it - connecting again")
+                            val run = ++tcpRun
+                            Thread({ connectTcp(context, output, name, net, ip, port, run) }, "gearslip-wireless-tcp").start()
+                            continue
+                        }
                         val join = waitingJoin
                         if (join != null) {
                             waitingJoin = null
@@ -311,6 +338,11 @@ object WirelessLink {
                     MSG_CONNECTION_STATUS, MSG_START_RESPONSE -> {
                         log.i("<- message $id: status=${Wire.varint(Wire.fields(body), if (id == MSG_START_RESPONSE) 3 else 1)}")
                     }
+                    MSG_BUNDLED_START -> {
+                        // Not answered yet. Decoded rather than as hex, which would put the
+                        // car's Wi-Fi password in a log that gets shared.
+                        log.i("<- unknown message $id (${body.size} bytes):\n" + Protobuf.describe(body, hide = BUNDLED_START_PRIVATE))
+                    }
                     else -> {
                         log.i("<- unknown message $id (${body.size} bytes)")
                         log.hex("   msg", body)
@@ -339,22 +371,55 @@ object WirelessLink {
             return null
         }
         listener = server
-        SessionStatus.connecting("Waiting for $name. If nothing happens, disconnect the phone in the car's Bluetooth menu and connect it again")
         log.i("Bluetooth: Android Auto service published, waiting ${LISTEN_MS / 1000}s for $name")
-        // Meanwhile, keep calling the car's own service: a car that publishes it late answers one
-        // of these instead of calling us. Whichever connects first is the channel.
+        // Meanwhile, keep calling the car's own service: a car that publishes one answers instead
+        // of calling us, and one that publishes it late answers a later call. Whichever connects
+        // first is the channel.
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
         val knocked = java.util.concurrent.atomic.AtomicReference<BluetoothSocket?>(null)
         val knocker = Thread({
+            var wait = FIRST_KNOCK_MS
+            var hinted = false
             while (!done.get()) {
                 try {
-                    Thread.sleep(KNOCK_MS)
+                    Thread.sleep(wait)
+                    wait = KNOCK_MS
                 } catch (_: InterruptedException) {
                     return@Thread
                 }
                 if (done.get()) return@Thread
-                val socket = runCatching { device.createRfcommSocketToServiceRecord(AA_UUID).also { it.connect() } }
-                    .getOrNull() ?: continue
+                // A call that crosses the car's own call to us leaves both hanging, as a SOOEMAKA's
+                // did for a minute: hang up soon, so the car gets through.
+                val socket = runCatching {
+                    val call = device.createRfcommSocketToServiceRecord(AA_UUID)
+                    val hangUp = Thread {
+                        try {
+                            Thread.sleep(KNOCK_TIMEOUT_MS)
+                            runCatching { call.close() }
+                        } catch (_: InterruptedException) {
+                        }
+                    }.apply { isDaemon = true; start() }
+                    try {
+                        call.connect()
+                        hangUp.interrupt()
+                        hangUp.join()
+                    } catch (e: Exception) {
+                        hangUp.interrupt()
+                        runCatching { call.close() }
+                        throw e
+                    }
+                    // Answered just as the hang-up came: closed, so not a channel after all.
+                    call.takeIf { it.isConnected }
+                }.getOrNull()
+                if (socket == null) {
+                    // Once a call has failed too, the car may need its Bluetooth reconnected to
+                    // look for us; until then the hint only worried a driver whose car was fine.
+                    if (!hinted && !done.get()) {
+                        hinted = true
+                        SessionStatus.connecting("Waiting for $name. If nothing happens, disconnect the phone in the car's Bluetooth menu and connect it again")
+                    }
+                    continue
+                }
                 if (done.compareAndSet(false, true)) {
                     log.i("Bluetooth: $name's own Android Auto service answered")
                     knocked.set(socket)
@@ -423,6 +488,7 @@ object WirelessLink {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(net: Network) {
                 log.i("Wi-Fi: joined \"$ssid\"")
+                joinedNet = net
                 // Real phones report the join over Bluetooth before opening TCP, and some cars
                 // only start listening once they hear it.
                 val phoneIp = manager.getLinkProperties(net)?.linkAddresses
@@ -463,6 +529,7 @@ object WirelessLink {
 
             override fun onLost(net: Network) {
                 lostNetwork = net
+                if (joinedNet == net) joinedNet = null
                 if (activeSsid == ssid) activeSsid = null
                 log.w(
                     "Wi-Fi: lost \"$ssid\" - Android dropped the car's network. Picking it by hand " +

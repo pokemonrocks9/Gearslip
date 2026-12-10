@@ -4,10 +4,12 @@ import app.seb3thehacker.gearslip.R
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.KeyEvent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.Rating
 import android.support.v4.media.MediaBrowserCompat
+import androidx.media.utils.MediaConstants
 import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -42,7 +44,15 @@ class MediaEntry(
     val grid: Boolean = false,
     /** The heading the app files this under, when it splits a list into sections. */
     val group: String? = null,
+    /** Ids of the app's [ItemAction]s that apply to this entry, in the app's order. */
+    val actions: List<String> = emptyList(),
 )
+
+/**
+ * One of the actions an app offers on its songs and albums, such as Symfonium's Play next: Android
+ * Auto's custom browse actions. [iconUri] is the app's own icon for it, or null.
+ */
+class ItemAction(val id: String, val label: String, val iconUri: Uri?, val extras: Bundle?)
 
 /**
  * [icon] is a drawable id inside the media app's own package, not Gearslip's; 0 for none.
@@ -78,6 +88,10 @@ class QueueTrack(
     val subtitle: String,
     val iconUri: Uri?,
     val iconBitmap: Bitmap?,
+    /** The track's id in the app's library, for an [ItemAction] on it; null when the app gives none. */
+    val mediaId: String? = null,
+    /** Ids of the app's [ItemAction]s that apply to this track. */
+    val actions: List<String> = emptyList(),
 )
 
 /** What is playing, as the car's now-playing panel needs it. */
@@ -188,6 +202,9 @@ class CarMedia(private val context: Context) {
     /** The music app Gearslip is attached to, for the assistant to name; null when there's none. */
     val appLabel: String? get() = connecting?.label?.takeIf { controller != null }
 
+    /** Called once an app is connected and can be played, library or not. */
+    var onReady: ((MediaApp) -> Unit)? = null
+
     private val _phase = MutableStateFlow(Phase.IDLE)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
@@ -253,6 +270,32 @@ class CarMedia(private val context: Context) {
             }
         }.onFailure { GearslipLog.w("media: no support-library view of the session: ${it.message}") }.getOrNull()
         refreshModes()
+        // Symfonium handed a controller attaching to it no queue at all, with 26 tracks queued,
+        // and sent them only when the song next changed: Up next stayed empty until then.
+        if (_queue.value.isEmpty()) {
+            QUEUE_RETRY_MS.forEach { wait -> main.postDelayed({ if (controller === c) askForQueue(c) }, wait) }
+        }
+    }
+
+    /** The session's queue again, from the framework's view of it or else the support library's. */
+    private fun askForQueue(c: MediaController) {
+        if (_queue.value.isNotEmpty()) return
+        val framework = queueOf(c.queue)
+        val tracks = framework.ifEmpty {
+            compat?.queue.orEmpty().map { item ->
+                val d = item.description
+                QueueTrack(
+                    queueId = item.queueId,
+                    title = d.title?.toString().orEmpty(),
+                    subtitle = d.subtitle?.toString().orEmpty(),
+                    iconUri = d.iconUri,
+                    iconBitmap = d.iconBitmap,
+                )
+            }
+        }
+        if (tracks.isEmpty()) return
+        GearslipLog.i("media: asked again, the queue has ${tracks.size} tracks (${if (framework.isEmpty()) "support library" else "framework"})")
+        _queue.value = tracks
     }
 
     private fun refreshModes() {
@@ -263,6 +306,9 @@ class CarMedia(private val context: Context) {
         }
         _modes.value = modes
     }
+    /** When to ask an app that attached with no queue for it again. */
+    private val QUEUE_RETRY_MS = listOf(1_000L, 3_000L)
+
     private var subscribed: String? = null
     private var rootId: String? = null
     private val path = ArrayDeque<Pair<String, String>>() // id to title
@@ -274,8 +320,16 @@ class CarMedia(private val context: Context) {
         _browse.value = BrowseState()
         // Known to refuse its library (Spotify): asking only costs the seconds it takes to say no,
         // so go straight to its playback session.
-        if (app.sessionOnly || KnownApps.playerWorks(app.component.packageName)) {
+        if (KnownApps.playerWorks(app.component.packageName)) {
             attachToSession(app)
+            return
+        }
+        // Added by hand: no library at all. Wake the app with its Play key if it isn't running,
+        // then wait for its session as after opening it.
+        if (app.sessionOnly) {
+            val running = hasSession(app)
+            if (!running) pressPlay(app)
+            if (running) attachToSession(app) else main.postDelayed({ attachToSession(app, launched = true) }, PLAY_WAKE_MS)
             return
         }
         val mb = MediaBrowser(context, app.component, object : MediaBrowser.ConnectionCallback() {
@@ -291,6 +345,8 @@ class CarMedia(private val context: Context) {
         }, Bundle().apply {
             // Tells the app it may ask for grids and section headings, as it would of Android Auto.
             putBoolean(STYLE_SUPPORTED, true)
+            // And that it may put its own actions on items, up to this many each.
+            putInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_CUSTOM_BROWSER_ACTION_LIMIT, ITEM_ACTION_LIMIT)
         })
         browser = mb
         GearslipLog.i("media: connecting to ${app.label}'s library")
@@ -347,13 +403,46 @@ class CarMedia(private val context: Context) {
                     Rejection.REFUSED
                 }
                 _phase.value = Phase.REJECTED
+                if (_rejection.value == Rejection.NEEDS_APP_RUNNING) watchForSession(app)
             }
             return
         }
+        stopWatchingForSession()
         GearslipLog.i("media: controlling ${app.label} through its session; its library is not shared")
         attach(session)
         _browse.value = BrowseState(loading = false, unavailable = true)
         _phase.value = Phase.READY
+        onReady?.invoke(app)
+    }
+
+    private var sessionWatch: MediaSessionManager.OnActiveSessionsChangedListener? = null
+
+    /**
+     * Attaches to [app] when it turns up later, however it was started. Spotify has no session
+     * until it runs, and one opened on the phone after plugging in was never looked for again,
+     * so the driver had to unplug and plug back in (issue #115).
+     */
+    private fun watchForSession(app: MediaApp) {
+        stopWatchingForSession()
+        val watch = MediaSessionManager.OnActiveSessionsChangedListener { sessions ->
+            if (connecting != app || sessions.orEmpty().none { it.packageName == app.component.packageName }) return@OnActiveSessionsChangedListener
+            GearslipLog.i("media: ${app.label} is running now")
+            stopWatchingForSession()
+            _phase.value = Phase.CONNECTING
+            attachToSession(app)
+        }
+        runCatching {
+            context.getSystemService(MediaSessionManager::class.java).addOnActiveSessionsChangedListener(
+                watch, ComponentName(context, GearslipNotificationListener::class.java), main,
+            )
+            sessionWatch = watch
+        }.onFailure { GearslipLog.w("media: can't watch for ${app.label} to start: ${it.message}") }
+    }
+
+    private fun stopWatchingForSession() {
+        val watch = sessionWatch ?: return
+        sessionWatch = null
+        runCatching { context.getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(watch) }
     }
 
     private fun onConnected(app: MediaApp) {
@@ -364,8 +453,13 @@ class CarMedia(private val context: Context) {
         rootId = mb.root
         childStyles.clear()
         mb.extras?.let { childStyles[mb.root] = it.getInt(STYLE_BROWSABLE, 0) to it.getInt(STYLE_PLAYABLE, 0) }
+        _itemActions.value = itemActionsOf(mb.extras)
+        if (_itemActions.value.isNotEmpty()) {
+            GearslipLog.i("media: ${app.label} offers actions on its items: ${_itemActions.value.values.joinToString { it.label }}")
+        }
         path.clear()
         _phase.value = Phase.READY
+        onReady?.invoke(app)
         open(mb.root)
     }
 
@@ -385,12 +479,23 @@ class CarMedia(private val context: Context) {
             subtitle = d.subtitle?.toString().orEmpty(),
             iconUri = d.iconUri,
             iconBitmap = d.iconBitmap,
+            mediaId = d.mediaId,
+            actions = actionIdsOf(d.extras),
         )
     }
 
     private fun update(metadata: MediaMetadata?, state: PlaybackState?) {
         fun text(vararg keys: String) = keys.firstNotNullOfOrNull { metadata?.getString(it)?.takeIf(String::isNotEmpty) }.orEmpty()
-        fun art(vararg keys: String) = keys.firstNotNullOfOrNull { metadata?.getBitmap(it) }
+        // The cover comes over IPC as a new Bitmap with every update, a play state change as much
+        // as a new song. The same picture keeps the Bitmap already shown, or the player fades the
+        // cover in again every few seconds and it looks like it's flickering.
+        fun art(vararg keys: String): Bitmap? {
+            val fresh = keys.firstNotNullOfOrNull { metadata?.getBitmap(it) } ?: return null
+            val shown = _now.value.art
+            val same = shown != null && !shown.isRecycled && shown.width == fresh.width && shown.height == fresh.height &&
+                runCatching { shown.sameAs(fresh) }.getOrDefault(false)
+            return if (same) shown else fresh
+        }
         fun uri(vararg keys: String) = keys.firstNotNullOfOrNull { metadata?.getString(it)?.takeIf(String::isNotEmpty) }?.let(Uri::parse)
         _now.value = NowPlaying(
             title = text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE),
@@ -417,6 +522,9 @@ class CarMedia(private val context: Context) {
         logButtons()
         checkSearch()
     }
+
+    /** The package of the app Gearslip controls now, or null. */
+    val packageName: String? get() = controller?.packageName
 
     private var appResources: Pair<String, android.content.res.Resources?>? = null
 
@@ -523,8 +631,63 @@ class CarMedia(private val context: Context) {
             playable = item.isPlayable,
             grid = style == STYLE_GRID || style == STYLE_CATEGORY_GRID,
             group = extras?.getString(STYLE_GROUP_TITLE)?.takeIf { it.isNotBlank() },
+            actions = actionIdsOf(extras),
         )
     }
+
+    // --- the app's own actions on items --------------------------------------------------------
+
+    private val _itemActions = MutableStateFlow<Map<String, ItemAction>>(emptyMap())
+
+    /** The actions the connected app offers on its items, by id: see [ItemAction]. */
+    val itemActions: StateFlow<Map<String, ItemAction>> = _itemActions.asStateFlow()
+
+    /** The actions an app lists in its library's root extras, as it does for Android Auto. */
+    private fun itemActionsOf(extras: Bundle?): Map<String, ItemAction> {
+        @Suppress("DEPRECATION")
+        val list = runCatching {
+            extras?.getParcelableArrayList<Bundle>(MediaConstants.BROWSER_SERVICE_EXTRAS_KEY_CUSTOM_BROWSER_ACTION_ROOT_LIST)
+        }.getOrNull() ?: return emptyMap()
+        return list.mapNotNull { b ->
+            val id = b.getString(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_ID) ?: return@mapNotNull null
+            val label = b.getString(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_LABEL) ?: return@mapNotNull null
+            val icon = b.getString(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_ICON_URI)?.let(Uri::parse)
+            ItemAction(id, label, icon, b.getBundle(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_EXTRAS))
+        }.associateBy { it.id }
+    }
+
+    private fun actionIdsOf(extras: Bundle?): List<String> = runCatching {
+        extras?.getStringArrayList(MediaConstants.DESCRIPTION_EXTRAS_KEY_CUSTOM_BROWSER_ACTION_ID_LIST)
+    }.getOrNull().orEmpty().take(ITEM_ACTION_LIMIT)
+
+    /**
+     * Runs [action] on the item [mediaId], as Android Auto does: a custom action on the app's
+     * library service with the item's id in its extras. The framework's MediaBrowser can't send
+     * one, so it goes over the support library's connection that search uses. The app may answer
+     * with a message, which is shown, or ask for the folder on screen to be loaded again.
+     */
+    fun runItemAction(action: ItemAction, mediaId: String) {
+        val extras = Bundle(action.extras ?: Bundle()).apply {
+            putString(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_MEDIA_ITEM_ID, mediaId)
+        }
+        withCompatBrowser { b ->
+            GearslipLog.i("media: running the app's \"${action.label}\" on $mediaId")
+            b.sendCustomAction(action.id, extras, object : MediaBrowserCompat.CustomActionCallback() {
+                override fun onResult(action: String, extras: Bundle?, resultData: Bundle?) {
+                    resultData?.getString(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_RESULT_MESSAGE)
+                        ?.let { app.seb3thehacker.gearslip.car.CarToasts.show(this@CarMedia, it, androidx.car.app.CarToast.LENGTH_SHORT) }
+                    if (resultData?.getBoolean(MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_RESULT_REFRESH_ITEM) == true) {
+                        open(path.lastOrNull()?.first ?: rootId ?: return)
+                    }
+                }
+
+                override fun onError(action: String, extras: Bundle?, data: Bundle?) {
+                    GearslipLog.w("media: the app refused its own \"$action\"")
+                }
+            })
+        }
+    }
+
 
     /** Folders open; tracks play. Some entries are both (an album you can browse or play whole). */
     fun select(entry: MediaEntry) {
@@ -560,6 +723,7 @@ class CarMedia(private val context: Context) {
      * as soon as the microphone let go. A real pause tells the app to stay stopped.
      */
     fun pause() = controller?.transportControls?.pause()
+    fun play() = controller?.transportControls?.play()
     fun next() = controller?.transportControls?.skipToNext()
     fun previous() = controller?.transportControls?.skipToPrevious()
     fun seek(ms: Long) = controller?.transportControls?.seekTo(ms)
@@ -614,25 +778,51 @@ class CarMedia(private val context: Context) {
             return
         }
         if (sb != null) return // still connecting; it searches for [resultsQuery] once connected
-        // The framework MediaBrowser has no search; the support library's does, over the same
-        // service. Opened on first use only, so apps nobody searches never see a second client.
+        if (!openCompatBrowser(component)) noLibrarySearch(q)
+    }
+
+    /** What waits for [searchBrowser] to connect, besides a search. */
+    private val whenCompatReady = ArrayList<(MediaBrowserCompat) -> Unit>()
+
+    /** Runs [block] on [searchBrowser], opening it first if need be. Dropped if it can't connect. */
+    private fun withCompatBrowser(block: (MediaBrowserCompat) -> Unit) {
+        val component = searchComponent ?: return
+        val sb = searchBrowser
+        if (sb != null && sb.isConnected) {
+            block(sb)
+            return
+        }
+        whenCompatReady += block
+        if (sb == null) openCompatBrowser(component)
+    }
+
+    /**
+     * The framework MediaBrowser has no search and can't run an app's item actions; the support
+     * library's does both, over the same service. Opened on first use only, so apps nobody
+     * searches never see a second client. False if it could not even start connecting.
+     */
+    private fun openCompatBrowser(component: android.content.ComponentName): Boolean {
         lateinit var created: MediaBrowserCompat
         created = MediaBrowserCompat(context, component, object : MediaBrowserCompat.ConnectionCallback() {
             override fun onConnected() {
                 resultsQuery?.let { runSearch(created, it) }
+                val waiting = whenCompatReady.toList()
+                whenCompatReady.clear()
+                waiting.forEach { it(created) }
             }
 
             override fun onConnectionFailed() {
-                GearslipLog.w("media: no library connection for search")
+                GearslipLog.w("media: no support-library connection to the library, for search or item actions")
                 searchBrowser = null
+                whenCompatReady.clear()
                 resultsQuery?.let { noLibrarySearch(it) }
             }
         }, null)
         searchBrowser = created
-        runCatching { created.connect() }.onFailure {
+        return runCatching { created.connect() }.onFailure {
             searchBrowser = null
-            noLibrarySearch(q)
-        }
+            whenCompatReady.clear()
+        }.isSuccess
     }
 
     private fun runSearch(sb: MediaBrowserCompat, q: String) {
@@ -690,6 +880,7 @@ class CarMedia(private val context: Context) {
             iconBitmap = d.iconBitmap,
             browsable = item.isBrowsable,
             playable = item.isPlayable,
+            actions = actionIdsOf(d.extras),
         )
     }
 
@@ -793,9 +984,12 @@ class CarMedia(private val context: Context) {
 
     fun disconnect() {
         connecting = null
+        stopWatchingForSession()
         runCatching { searchBrowser?.disconnect() }
         searchBrowser = null
         searchComponent = null
+        whenCompatReady.clear()
+        _itemActions.value = emptyMap()
         clearResults()
         main.removeCallbacksAndMessages(null)
         runCatching { compat?.unregisterCallback(compatCallback) }
@@ -826,6 +1020,33 @@ class CarMedia(private val context: Context) {
         main.postDelayed({ attachToSession(app, launched = true) }, LAUNCH_WAIT_MS)
     }
 
+    private fun hasSession(app: MediaApp): Boolean = runCatching {
+        context.getSystemService(MediaSessionManager::class.java)
+            .getActiveSessions(ComponentName(context, GearslipNotificationListener::class.java))
+            .any { it.packageName == app.component.packageName }
+    }.getOrDefault(false)
+
+    /**
+     * Sends [app] a Play key press, as a headset button would. Most players start their service
+     * for it, even when closed, and pick up where they left off; one that doesn't is offered to
+     * open on the phone once the wait runs out.
+     */
+    private fun pressPlay(app: MediaApp) {
+        val pkg = app.component.packageName
+        val receiver = context.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0)
+            .firstOrNull()?.activityInfo ?: run {
+            GearslipLog.i("media: ${app.label} takes no media keys, so it has to be opened on the phone")
+            return
+        }
+        GearslipLog.i("media: pressing Play for ${app.label}, which isn't running")
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val press = Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setClassName(pkg, receiver.name)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
+            runCatching { context.sendBroadcast(press) }.onFailure { GearslipLog.w("media: Play for ${app.label} failed: ${it.message}") }
+        }
+    }
+
     /** Brings [app] to the foreground on the phone so it publishes its session. */
     private fun openApp(app: MediaApp): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(app.component.packageName) ?: return false
@@ -845,6 +1066,8 @@ class CarMedia(private val context: Context) {
         const val SESSION_RETRY_MS = 500L
         /** After opening a cold app, how long to wait before the first look for its session. */
         const val LAUNCH_WAIT_MS = 1_500L
+        /** How long a player woken by its Play key gets before its session is looked for. */
+        const val PLAY_WAKE_MS = 1_000L
         /** Retries once the app has been opened: a cold start can take a few seconds to publish. */
         const val SESSION_RETRIES_LAUNCHED = 16
         /** How long an app gets to start playing a search before Gearslip says it didn't. */
@@ -859,6 +1082,9 @@ class CarMedia(private val context: Context) {
 private const val ANTENNAPOD = "de.danoeh.antennapod"
 /** The media3 service's name first: that's the one offered as the button's own. */
 private val ANTENNAPOD_NEXT_CHAPTER = listOf("next_chapter", "action.de.danoeh.antennapod.core.service.next_chapter")
+
+/** The most of an app's own actions shown on one item: two rows of the menu on a short screen. */
+private const val ITEM_ACTION_LIMIT = 4
 
 private const val STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
 private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"

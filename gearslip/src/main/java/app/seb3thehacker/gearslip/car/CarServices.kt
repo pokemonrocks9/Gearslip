@@ -39,7 +39,13 @@ object CarServices {
     private const val REPAUSE_MS = 2_000L
 
     val nav: CarAppConnection by lazy { CarAppConnection(requireNotNull(context)) }
-    val media: CarMedia by lazy { CarMedia(requireNotNull(context)) }
+    val media: CarMedia by lazy {
+        CarMedia(requireNotNull(context)).also { m ->
+            // Remembered only once it connects: an app that refuses (NewPipe without Notification
+            // access) must not replace the one the driver was listening to on the next drive.
+            m.onReady = { app -> CarSettings.setLastMedia(app.component.flattenToString()) }
+        }
+    }
 
     /** [nav], or null before the car screen has set things up. */
     fun navOrNull(): CarAppConnection? = if (context != null) nav else null
@@ -69,7 +75,7 @@ object CarServices {
     private var autoplayPending = false
 
     /**
-     * The app that was playing when the driver opened another one. Opening an app is only a look
+     * The app that was playing, or paused with a track loaded, when the driver opened another one. Opening an app is only a look
      * at its library: until something plays there, the music carries on in this one, so leaving
      * the new app's screen goes back to it, as Android Auto does.
      */
@@ -80,14 +86,21 @@ object CarServices {
         app.seb3thehacker.gearslip.notify.CarMotion.start(appContext)
         app.seb3thehacker.gearslip.call.CarCalls.start(appContext)
         CarAssistant.init(appContext)
+        // Lets music start through Shizuku with no phone screen up to ask for consent.
+        app.seb3thehacker.gearslip.audio.CarAudio.appContext = appContext
         DirectionsVoice.init(appContext)
         CarBluetooth.init(appContext)
         BluetoothAudioCheck.init(appContext)
         LocationCheck.init(appContext)
         CarKeys.init(appContext)
         VoiceReply.init(appContext)
-        // Loaded now, while nothing's waiting on it, so the first reply isn't slower than the rest.
-        app.seb3thehacker.gearslip.speech.SpeechEngine.warm(appContext)
+        // Only the small live model, so the first command still starts at once. The big one that
+        // rereads each phrase took hundreds of megabytes from the moment the car connected, on
+        // drives where nobody spoke; it loads when the driver first does. Nothing at all when
+        // listening goes to the driver's own server or the phone's speech service.
+        if (!CarSettings.speechServer.value.on && !CarSettings.systemSpeech.value) {
+            app.seb3thehacker.gearslip.speech.SpeechEngine.warm(appContext, final = false)
+        }
     }
 
     // --- map -----------------------------------------------------------------------------
@@ -140,19 +153,20 @@ object CarServices {
     // --- media ---------------------------------------------------------------------------
 
     fun openMedia(app: MediaApp, autoplay: Boolean = false) {
-        CarSettings.setLastMedia(app.component.flattenToString())
         val phase = media.phase.value
         val live = phase == CarMedia.Phase.READY || phase == CarMedia.Phase.CONNECTING
         if (_mediaApp.value?.component == app.component && live) return
 
         val previous = _mediaApp.value
-        stillPlaying = previous?.takeIf { it.component != app.component && media.now.value.playing && !autoplay }
+        // Paused counts too: a track loaded there is still the music the driver is listening to.
+        val loaded = media.now.value.let { it.playing || it.title.isNotEmpty() }
+        stillPlaying = previous?.takeIf { it.component != app.component && loaded && !autoplay }
         _mediaApp.value = app
         autoplayPending = autoplay
         media.connect(app)
         // Not torn down and rebuilt per app: the capture covers whatever the phone plays, so
         // switching media apps never costs the driver another consent dialog.
-        if (CarSettings.pipeAudio.value) CarAudio.request()
+        if (CarSettings.pipesNow) CarAudio.request()
     }
 
     /**
@@ -190,9 +204,18 @@ object CarServices {
         stillPlaying = null
     }
 
-    /** Called once the media app is connected: starts playback if that was asked for. */
+    /**
+     * Called once the media app is connected, and again once the music can reach the car: starts
+     * playback if that was asked for. Not before the capture is on, when the music goes through
+     * Gearslip: a song started while the consent dialog was still up lost its first seconds.
+     */
     fun autoplayIfDue() {
         if (!autoplayPending) return
+        if (CarSettings.pipesNow && CarAudio.capture.value != CarAudio.Capture.ON) {
+            // Refused: no music for this drive, and none later from a capture the driver starts.
+            if (CarAudio.capture.value == CarAudio.Capture.DENIED) autoplayPending = false
+            return
+        }
         autoplayPending = false
         if (!media.now.value.playing) media.togglePlay()
     }
@@ -279,7 +302,7 @@ object CarServices {
             GearslipLog.w("now playing: needs notification access to see other players")
             return false
         }
-        val candidates = sessions.filter { it.packageName != ctx.packageName && !KnownApps.isHidden(it.packageName) }
+        val candidates = sessions.filter { it.packageName != ctx.packageName && !KnownApps.isBroken(ctx, it.packageName) }
         val pick = candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: candidates.firstOrNull()
         val app = pick?.let { MediaCatalog.forPackage(ctx, it.packageName) }
         if (app == null) {
@@ -375,6 +398,8 @@ object CarServices {
         runCatching { nav.disconnect() }
         runCatching { media.disconnect() }
         runCatching { browse.disconnect() }
+        // After the map apps let go, so a hold one of them left behind can't keep the GPS on.
+        context?.let { app.seb3thehacker.gearslip.host.LocationKeepAlive.releaseAll(it) }
         CarAssistant.cancel()
         // About 900 MB that nothing needs once the car's gone.
         app.seb3thehacker.gearslip.speech.SpeechEngine.unload()

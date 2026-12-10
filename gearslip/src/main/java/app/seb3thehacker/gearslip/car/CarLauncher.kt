@@ -16,6 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import app.seb3thehacker.gearslip.AppSettings
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -35,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +86,8 @@ private class Tile(
     /** Known not to work; drawn with a red X instead of being left off the launcher. */
     val broken: Boolean = false,
     val onLongClick: (() -> Unit)? = null,
+    /** The entry's [Entry.componentId], for finding the app opened last. */
+    val id: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -86,15 +99,19 @@ internal class Entry(
     val media: MediaApp? = null,
     val builtIn: BuiltInApp? = null,
     val messaging: MessagingApp? = null,
+    /** An app that speaks the Gearslip app protocol rather than Android Auto's. */
+    val gearslip: app.seb3thehacker.gearslip.host.GearslipAppInfo? = null,
 ) {
     /** What a pin or a nav-bar shortcut remembers this entry as; null for nothing pinnable. */
     val componentId: String?
         get() = builtIn?.let { BUILT_IN_PREFIX + it.id }
             ?: messaging?.let { MESSAGING_PREFIX + it.packageName }
+            ?: gearslip?.let { GEARSLIP_APP_PREFIX + it.component.flattenToString() }
             ?: (template?.component ?: media?.component)?.flattenToString()
 
     val packageName: String?
         get() = template?.component?.packageName ?: media?.component?.packageName ?: messaging?.packageName
+            ?: gearslip?.component?.packageName
 }
 
 /** A messaging app has no component of its own to open, so its pin carries the package instead. */
@@ -137,7 +154,16 @@ internal object LauncherCache {
                 }
             }
         }
-        return tiles.sortedBy { it.label.lowercase() }.also { flow.value = it }
+        // Apps written for Gearslip itself: one tile per service, under the name it chose.
+        val gearslipApps = app.seb3thehacker.gearslip.host.GearslipAppCatalog.installed(context).map { app ->
+            val icon = app.icon?.let { runCatching { it.toBitmap(128, 128).asImageBitmap() }.getOrNull() }
+            Entry(app.label, icon, gearslip = app)
+        }
+        CarSettings.hideOnFirstSight(tiles.mapNotNull { entry ->
+            val pkg = (entry.template?.component ?: entry.media?.component)?.packageName ?: entry.messaging?.packageName
+            entry.componentId?.takeIf { pkg != null && KnownApps.startsHidden(context, pkg, entry.messaging != null) }
+        })
+        return (tiles + gearslipApps).sortedBy { it.label.lowercase() }.also { flow.value = it }
     }
 }
 
@@ -270,6 +296,7 @@ internal fun launchEntry(entry: Entry, navigator: CarNavigator, frame: CarEnviro
     }
     entry.media?.let { CarServices.openMedia(it); navigator.media() }
     entry.messaging?.let { navigator.messages(it.packageName, it.label) }
+    entry.componentId?.takeIf { entry.gearslip != null }?.let { navigator.open(it) }
 }
 
 /** The app launcher: every app as an icon grid, grouped Phone, Maps, Music, Messaging, Web, Screen sharing, Settings. */
@@ -285,35 +312,189 @@ fun CarLauncher() {
     val showVehicleData = rememberVehicleDataShown()
 
     fun tileOf(entry: Entry): Tile {
-        // Only apps that don't work get a mark. The X rates an app's own car screens; a messenger
-        // shown on Gearslip's own Messages screen has none, so it never gets one.
-        val pkg = entry.packageName?.takeIf { entry.messaging == null }
         val id = entry.componentId
         return Tile(
             entry.builtIn?.let { context.getString(it.labelRes) } ?: entry.label, entry.icon, entry.builtIn?.glyph,
-            broken = pkg != null && (KnownApps.isBroken(context, pkg) || (entry.template != null && KnownApps.screenBroken(pkg))),
+            broken = markedBroken(context, entry),
             onLongClick = id?.let { { navigator.showAppMenu(it) } },
-        ) { openApp(entry, id?.let { running[it] }, navigator, frame) }
+            id = id,
+        ) {
+            id?.let { AppSettings.putString(context, KEY_LAST_APP, it) }
+            openApp(entry, id?.let { running[it] }, navigator, frame)
+        }
     }
 
     val appOrder by CarSettings.appOrder.collectAsState()
     val hidden by CarSettings.hiddenApps.collectAsState()
     val tiles = launcherOrder(all, showVehicleData, appOrder, hidden).map(::tileOf)
+    val shizukuReady = app.seb3thehacker.gearslip.shizuku.ShizukuSetup.state.collectAsState().value ==
+        app.seb3thehacker.gearslip.shizuku.ShizukuSetup.State.READY
+    val phoneApps = rememberPhoneApps(shizukuReady)
 
+    // With the knob, the first move on this screen lands on the app opened last rather than on
+    // the first button anywhere on screen (issue #74). After that the knob moves as usual, out to
+    // the nav bar and back; nudging up or down already jumps a row.
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val lastFocus = remember { FocusRequester() }
+    val lastId = remember { AppSettings.getString(context, KEY_LAST_APP, "") }
+    val lastIndex = tiles.indexOfFirst { it.id == lastId }.coerceAtLeast(0)
+    val focusIndex by rememberUpdatedState(lastIndex)
+    DisposableEffect(Unit) {
+        var used = false
+        val taker = CarKeys.KnobTaker { event ->
+            if (used || event == CarKeys.KnobEvent.Back || (event is CarKeys.KnobEvent.Key && !event.down)) {
+                return@KnobTaker false
+            }
+            used = true
+            scope.launch {
+                gridState.scrollToItem(focusIndex)
+                withFrameNanos { }
+                runCatching { lastFocus.requestFocus() }
+            }
+            true
+        }
+        CarKeys.knobTaker = taker
+        onDispose { if (CarKeys.knobTaker === taker) CarKeys.knobTaker = null }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+    AppsWallpaper()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 108.dp),
+        state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(tiles) { AppTile(it) }
+        itemsIndexed(tiles) { i, tile -> AppTile(tile, if (i == lastIndex) Modifier.focusRequester(lastFocus) else Modifier) }
+        if (shizukuReady && phoneApps.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    stringResource(R.string.launcher_phone_apps),
+                    Modifier.padding(top = 12.dp, start = 4.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            items(phoneApps, key = { "native:" + it.packageName }) { app ->
+                AppTile(Tile(app.label, app.icon) { navigator.open(NATIVE_APP_PREFIX + app.packageName) })
+            }
+        }
+    }
     }
 }
 
-/** A red disc with a white X: marks a tile known not to work with Gearslip yet. */
+/**
+ * Behind the Apps page's icons: the driver's photo for the car's light or dark mode, or the
+ * weather outside, drawn live. Nothing when the setting is off. A photo gets a light veil in the
+ * screen's own background colour, so section headings stay readable on a busy picture.
+ */
 @Composable
-private fun BrokenBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+private fun AppsWallpaper() {
+    val context = LocalContext.current
+    remember(context) { CarWallpaper.init(context) }
+    val mode by CarWallpaper.mode.collectAsState()
+    val background = MaterialTheme.colorScheme.background
+    val dark = background.luminance() < 0.5f
+    when (mode) {
+        CarWallpaper.Mode.OFF -> Unit
+        CarWallpaper.Mode.PHOTO -> {
+            val version by CarWallpaper.photos.collectAsState()
+            val photo by androidx.compose.runtime.produceState<ImageBitmap?>(null, dark, version) {
+                value = withContext(Dispatchers.IO) {
+                    // One photo for both modes, or each mode's own, with the other standing in when only one exists.
+                    CarWallpaper.shown(context, dark)?.let { android.graphics.BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
+                }
+            }
+            photo?.let {
+                Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(background.copy(alpha = 0.3f)))
+            }
+        }
+        CarWallpaper.Mode.DEMO -> {
+            // Every scene by day, then by night, two seconds each, named in the corner.
+            val steps = remember { listOf(true, false).flatMap { day -> SkyScene.entries.map { it to day } } }
+            var step by remember { mutableStateOf(0) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(2_000)
+                    step = (step + 1) % steps.size
+                }
+            }
+            val (scene, day) = steps[step]
+            WeatherScene(scene, day, dark, Modifier.fillMaxSize())
+            SkyIcon(codeOf(scene), day)
+            Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomStart) {
+                Text(
+                    "${scene.name.lowercase().replace('_', ' ')} · ${if (day) "day" else "night"} · ${if (dark) "dark" else "light"} mode",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+        CarWallpaper.Mode.WEATHER -> {
+            val weather by Weather.state.collectAsState()
+            LaunchedEffect(Unit) { Weather.refresh(context) }
+            val data = (weather as? WeatherState.Ready)?.data
+            val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+            val isDay = data?.isDay ?: (hour in 6..18)
+            WeatherScene(
+                scene = data?.let { skySceneOf(it.code) } ?: SkyScene.CLEAR,
+                isDay = isDay,
+                dark = dark,
+                modifier = Modifier.fillMaxSize(),
+            )
+            data?.let { SkyIcon(it.code, isDay) }
+        }
+    }
+}
+
+/**
+ * The conditions' animated icon, large, in the bottom corner: the grid fills from the top, so
+ * that's the corner most often left clear.
+ */
+@Composable
+private fun SkyIcon(code: Int, isDay: Boolean) {
+    Box(Modifier.fillMaxSize().padding(bottom = 8.dp, end = 24.dp), contentAlignment = Alignment.BottomEnd) {
+        WeatherIcon(code, isDay, size = 150.dp, animate = true)
+    }
+}
+
+/**
+ * Every phone app, for the launcher's Phone apps section (issue #124). Empty until Shizuku is
+ * running and allowed, since only Shizuku can put them on the car screen.
+ */
+@Composable
+private fun rememberPhoneApps(ready: Boolean): List<app.seb3thehacker.gearslip.mirror.PhoneApp> {
+    val context = LocalContext.current
+    val apps by androidx.compose.runtime.produceState(app.seb3thehacker.gearslip.mirror.PhoneApps.cached().orEmpty(), ready) {
+        if (ready && value.isEmpty()) {
+            value = withContext(Dispatchers.IO) {
+                app.seb3thehacker.gearslip.mirror.PhoneApps.installed(context).also { app.seb3thehacker.gearslip.mirror.PhoneApps.warm(context) }
+            }
+        }
+    }
+    return if (ready) apps else emptyList()
+}
+
+/** A red disc with a white X: marks a tile known not to work with Gearslip yet. */
+/**
+ * Whether [entry] gets the red X, in the car and in the phone's app list alike. Only apps that
+ * don't work get one, and a patched copy that does (Waze through Morphe) never does, since
+ * [KnownApps.isBroken] knows it by its signer. The X rates an app's own car screens; a messenger
+ * shown on Gearslip's own Messages screen has none, so it gets one only when it's one of
+ * Google's apps, which never work (Google Maps lists itself only as a messenger).
+ */
+internal fun markedBroken(context: android.content.Context, entry: Entry): Boolean {
+    val pkg = entry.packageName ?: return false
+    if (entry.messaging != null) return KnownApps.brokenAsMessenger(context, pkg)
+    return KnownApps.isBroken(context, pkg) || (entry.template != null && KnownApps.screenBroken(pkg))
+}
+
+@Composable
+internal fun BrokenBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     Box(
         modifier.size(size).background(Color(0xFFD32F2F), CircleShape),
         contentAlignment = Alignment.Center,
@@ -324,15 +505,19 @@ private fun BrokenBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(tile: Tile) {
+private fun AppTile(tile: Tile, modifier: Modifier = Modifier) {
     val shape = MaterialTheme.shapes.extraLarge
+    // The whole tile wears the colour its icon is drawn on; the label flips to black or white to stay readable.
+    val backdrop = rememberBackdrop(tile.icon)
+    val tileColors = if (backdrop != null) GsColors(backdrop, if (backdrop.luminance() > 0.5f) Color.Black else Color.White)
+    else GsColors(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
     // A long press opens the app's menu (pin, close) - the same gesture everywhere apps are
     // shown, here and on the nav bar. GsIconBox marks it in the theme's style.
     GsIconBox(
         onClick = tile.onClick,
         onLongClick = tile.onLongClick,
-        modifier = Modifier.height(120.dp),
-        colors = GsColors(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier = modifier.height(120.dp),
+        colors = tileColors,
         shape = shape,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -349,7 +534,7 @@ private fun AppTile(tile: Tile) {
                         BrokenBadge(
                             22.dp,
                             Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 4.dp)
-                                .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                                .border(2.dp, tileColors.container, CircleShape),
                         )
                     }
                 }
@@ -380,3 +565,6 @@ private fun TileLabel(tile: Tile, maxLines: Int = 2, modifier: Modifier = Modifi
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** The app opened from the launcher last, where the knob starts on the Apps screen. */
+private const val KEY_LAST_APP = "car_last_app"

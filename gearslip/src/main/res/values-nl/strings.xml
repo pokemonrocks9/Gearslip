@@ -200,8 +200,6 @@
     <string name="car_right">Rechts</string>
     <string name="car_left">Links</string>
     <string name="car_autoplay">Automatisch afspelen bij verbinden</string>
-    <string name="car_more_lyrics">Meer songtekstbronnen</string>
-    <string name="car_more_lyrics_note">Vraagt ook BetterLyrics en KuGou, die dan de titel en artiest van het nummer krijgen. Uit vraagt alleen LRCLIB.</string>
     <string name="car_spoken_directions">Gesproken aanwijzingen</string>
     <string name="car_spoken_directions_note">Zet dit uit als de stem van je kaarten-app al in de auto klinkt.</string>
     <string name="car_phone_speech">Spraakherkenning van de telefoon gebruiken</string>
@@ -213,7 +211,7 @@
     <string name="car_vehicle_data_note">Voegt een tegel Voertuiggegevens toe: een live overzicht van de sensoren van de auto. De veldnamen zijn gissingen tot je er een hebt zien veranderen.</string>
     <string name="car_adaptive_video">Adaptieve videokwaliteit</string>
     <string name="car_adaptive_video_note">Verlaagt de beeldkwaliteit als de auto of zijn wifi het niet bijhoudt, en verhoogt die weer zodra het kan. Geldt vanaf de volgende verbinding.</string>
-    <string name="web_page_note">Getoond door de Browser-app in de auto. Leeg opent DuckDuckGo. Geldt vanaf de volgende verbinding.</string>
+    <string name="web_page_note">Getoond door de Browser-app in de auto. Leeg opent de startpagina met je bladwijzers. Geldt vanaf de volgende verbinding.</string>
     <string name="car_audio">Autogeluid</string>
     <string name="car_audio_bt">Bluetooth (aanbevolen)</string>
     <string name="car_audio_bt_sub">Geen vraag bij elke rit, en de stem van je kaarten-app komt in de auto</string>
@@ -298,8 +296,7 @@
     <string name="update_dialog_status">Versie %1$s. %2$s.</string>
 
     <!-- About and support -->
-    <string name="about_give_regularly">Geef wekelijks of maandelijks</string>
-    <string name="about_bmac_sub" formatted="false">Geef één keer of maandelijks, per kaart. Buy Me a Coffee houdt 5% in</string>
+    <string name="about_bmac_sub" formatted="false">Geef één keer of maandelijks, per kaart</string>
     <string name="about_give_once">Eén keer geven</string>
     <string name="about_any_amount">Elk bedrag, per kaart</string>
     <string name="about_monero_sub">Open je wallet of kopieer het adres</string>
@@ -359,7 +356,6 @@
 
     <!-- Donate prompt -->
     <string name="donate_title">Fijn dat die rit lukte</string>
-    <string name="donate_liberapay">Steun via Liberapay</string>
     <string name="donate_bmac">Trakteer me op koffie</string>
     <string name="donate_card">Eén keer geven per kaart</string>
 
@@ -429,8 +425,6 @@
     <string name="carset_fit">Passend maken voor het scherm</string>
     <string name="off">Uit</string>
     <string name="on">Aan</string>
-    <string name="carset_lyrics_from">Songteksten van</string>
-    <string name="carset_more_sources">Meer bronnen</string>
     <string name="carset_hide">Verbergen</string>
     <string name="carset_show">Tonen</string>
     <string name="carset_phone">Telefoon</string>
@@ -440,7 +434,7 @@
     <string name="carset_build">Build</string>
     <string name="carset_whats_new_after">Nieuw na updates</string>
     <string name="carset_whats_new_after_sub">Toon de lijst met wijzigingen één keer, de eerste keer dat de auto na een update verbindt.</string>
-    <string name="carset_web_default">DuckDuckGo (standaard) - tik om een andere pagina in te stellen</string>
+    <string name="carset_web_default">Startpagina (standaard) - tik om een pagina in te stellen</string>
     <string name="carset_web_note">Getoond door de Browser-app in de launcher. Geldt vanaf de volgende verbinding.</string>
     <string name="carset_screen_fit">Schermpassing</string>
     <string name="carset_top">Boven</string>
@@ -459,7 +453,6 @@
     <string name="carset_px">%1$dpx</string>
 
     <!-- Car media app -->
-    <string name="media_open_on_phone">Openen op de telefoon</string>
     <string name="media_now_playing">Speelt nu</string>
     <string name="media_up_next">Hierna</string>
     <string name="media_browse">Bladeren</string>
@@ -469,7 +462,7 @@
     <string name="media_press_play">Druk op afspelen om verder te gaan waar je was, of zoek iets in Bladeren.</string>
 
     <string name="media_keeps_library">%1$s houdt zijn bibliotheek voor zichzelf.</string>
-    <string name="media_needs_access">Gearslip kan het toch bedienen zodra het meldingstoegang heeft op de telefoon. Sta dat toe onder Instellingen &gt; Meldingen &gt; Meldingstoegang.</string>
+    <string name="media_needs_access">Gearslip kan het toch afspelen zodra het toegang tot meldingen heeft. Sta het toe op de telefoon als je geparkeerd staat.</string>
     <string name="media_not_running">%1$s draait niet.</string>
     <string name="media_not_running_body">%1$s speelt via de speler van Gearslip, maar alleen zolang het open is op de telefoon. Open het één keer en het blijft hier in de auto spelen.</string>
     <string name="media_open_app">%1$s openen</string>
@@ -660,7 +653,7 @@
     <string name="notif_title">Meldingen</string>
     <string name="notif_clear_all">Alles wissen</string>
     <string name="notif_empty">Nog niets. Nieuwe meldingen van de telefoon verschijnen hier.</string>
-    <string name="notif_off">Meldingen staan uit. Sta Gearslip toe onder Instellingen &gt; Meldingen &gt; Meldingstoegang op de telefoon.</string>
+    <string name="notif_off">Gearslip heeft toegang tot meldingen nodig om ze hier te tonen. Sta het toe op de telefoon als je geparkeerd staat.</string>
     <string name="notif_replied">Beantwoord</string>
 
     <!-- Messages -->
@@ -834,4 +827,140 @@
     <string name="settings_language">Taal</string>
     <string name="settings_language_phone">Zelfde als de telefoon</string>
     <string name="player_next_chapter">Volgend hoofdstuk</string>
+    <string name="allow_on_phone">Toestaan op telefoon</string>
+    <string name="app_all_apps">Alle apps</string>
+    <string name="bt_address_car_note">Rond één instelstap af op je telefoon als je geparkeerd staat.</string>
+    <string name="bt_address_card_body">Sommige auto\'s blijven alleen verbonden als ze het bluetooth-adres van de telefoon kennen. Android houdt het voor apps verborgen, dus kopieer het uit Over de telefoon. Houd daar het bluetooth-adres ingedrukt, tik op Kopiëren en kom terug.</string>
+    <string name="bt_address_card_title">Help %1$s deze telefoon te herkennen</string>
+    <string name="bt_address_not_now">Niet nu</string>
+    <string name="bt_address_open">Over de telefoon openen</string>
+    <string name="bt_address_type">Zelf typen</string>
+    <string name="bt_address_use_body">Gearslip geeft het door aan je auto, zodat die weet dat dit de gekoppelde telefoon is.</string>
+    <string name="bt_address_use_title">Dit bluetooth-adres gebruiken?</string>
+    <string name="bt_address_your_car">je auto</string>
+    <string name="car_apps_finding">Apps aan het vinden…</string>
+    <string name="car_apps_none">Geen auto apps gevonden</string>
+    <string name="car_apps_sub">Kies welke apps in de auto verschijnen</string>
+    <string name="car_audio_blocked">%1$s laat andere apps zijn geluid niet afspelen, dus het bereikt de auto niet via Gearslip. Probeer een andere muziek-app.</string>
+    <string name="car_audio_switched">Deze auto zet bluetooth-muziek uit zolang Gearslip draait, dus de muziek gaat nu via Gearslip. Sta de melding op je telefoon toe.</string>
+    <string name="car_autoplay_note">Speelt de muziek verder waar die stopte zodra de auto verbindt.</string>
+    <string name="car_density">Schermdichtheid van de auto</string>
+    <string name="car_density_note">Grotere tekst en bediening, ook in apps. Probeer 200 DPI met Grootte op Normaal. Verbind de auto opnieuw of open de preview opnieuw om het toe te passen. Valt de bediening weg, kies dan minder DPI of Van de auto.</string>
+    <string name="car_directions_over_music">Aanwijzingen via het muziekkanaal</string>
+    <string name="car_directions_over_music_note">Voor een auto die de verbinding verbreekt of herstart na een gesproken aanwijzing. Gearslip mengt elke aanwijzing in de muziek in plaats van het navigatiekanaal van de auto te gebruiken.</string>
+    <string name="car_experimental_note">Functies die nog getest worden. Ze werken misschien niet in elke auto.</string>
+    <string name="car_player_beside_map_note">De kant van de kaart waar de speler aanmeert als je op de aanmeerknop tikt.</string>
+    <string name="carset_advanced">Geavanceerd</string>
+    <string name="carset_experimental_heading">Experimenteel</string>
+    <string name="carset_fit_needs_car">Verbind een auto om deze aanpassing ervoor op te slaan.</string>
+    <string name="choice_density_car">Van auto</string>
+    <string name="choice_density_dpi">%1$d DPI</string>
+    <string name="choice_density_custom">Aangepast…</string>
+    <string name="dialer_missed">Gemist · %1$s</string>
+    <string name="dialer_no_recents">Geen recente oproepen.</string>
+    <string name="dialer_recents">Recent</string>
+    <string name="dialer_recents_needs_permission">Gearslip heeft de toestemming Gesprekslijsten nodig om recente oproepen te tonen.</string>
+    <string name="help_bluetooth_first">Verbind bluetooth vóór de kabel.</string>
+    <string name="help_bluetooth_first_detail">Als muziek via bluetooth niet verbindt, laat de auto de telefoon dan eerst via bluetooth vinden en steek daarna de kabel in. Sommige auto\'s raken in de war als de kabel eerst komt.</string>
+    <string name="help_usb_data">USB data toestaan.</string>
+    <string name="help_usb_data_detail">GrapheneOS kan data op de USB-poort blokkeren. Staat USB-C-poortbeheer op Alleen opladen, dan ziet de auto de telefoon nooit, zelfs niet met een datakabel. Zet het op data toestaan.</string>
+    <string name="launcher_in_car">Dit apparaat is met een auto verbonden, dus Gearslip staat op het scherm van de auto.</string>
+    <string name="launcher_open_gearslip">Gearslip openen</string>
+    <string name="nav_arrival">aankomst</string>
+    <string name="nav_lane_any">Elke rijstrook</string>
+    <string name="nav_lane_from_left">Neem rijstrook %1$d van links</string>
+    <string name="nav_lane_from_right">Neem rijstrook %1$d van rechts</string>
+    <plurals name="nav_lane_left">
+        <item quantity="one">Neem de linkerrijstrook</item>
+        <item quantity="other">Neem de linker %d rijstroken</item>
+    </plurals>
+    <string name="nav_lane_middle">Neem de middelste rijstrook</string>
+    <string name="nav_lane_middle_lanes">Neem de middelste rijstroken</string>
+    <plurals name="nav_lane_right">
+        <item quantity="one">Neem de rechterrijstrook</item>
+        <item quantity="other">Neem de rechter %d rijstroken</item>
+    </plurals>
+    <string name="nav_to_go">te gaan</string>
+    <string name="privacy_policy">Privacybeleid</string>
+    <string name="privacy_policy_sub">Wat Gearslip verstuurt, naar wie, en waarom</string>
+    <string name="settings_bt_address">Bluetooth-adres van de telefoon</string>
+    <string name="settings_bt_address_hint">Kopieer het uit de Android-instellingen, onder Over de telefoon. Gearslip geeft het door aan de auto, zodat die weet dat de telefoon aan de kabel de gekoppelde is.</string>
+    <string name="settings_bt_address_invalid">Dat is geen bluetooth-adres. Het ziet eruit als 12:34:56:78:9A:BC.</string>
+    <string name="settings_bt_address_off">Niet ingesteld. Alleen voor een auto die bluetooth verbreekt als Gearslip verbindt.</string>
+    <string name="settings_use_as_launcher">Als launcher gebruiken</string>
+    <string name="settings_use_as_launcher_off">Voor een autoradio of een tablet op het dashboard. Het autoscherm van Gearslip wordt het startscherm van dit apparaat.</string>
+    <string name="settings_use_as_launcher_on">Gearslip kan het startscherm van dit apparaat zijn. Kies het onder Standaard startscherm-app.</string>
+    <string name="status_no_car">De telefoon laadt, maar geen auto heeft geantwoord. Sommige kabels laden alleen op; probeer er een die data doorgeeft.</string>
+    <string name="status_no_car_graphene">De telefoon laadt, maar geen auto heeft geantwoord. Controleer of USB-C-poortbeheer, onder Beveiliging en privacy, data toestaat en niet op Alleen opladen staat.</string>
+    <string name="status_open_settings">Instellingen openen</string>
+    <string name="status_stuck_cable">De auto toont Gearslip nog niet. Haal de kabel eruit, wacht een paar seconden en steek hem er weer in. Blijft het gebeuren, probeer dan een andere kabel of USB-poort en deel het logboek in een issue.</string>
+    <string name="status_stuck_wireless">De auto toont Gearslip nog niet. Zet de auto uit en weer aan, of verbind met een kabel. Blijft het gebeuren, deel dan het logboek in een issue.</string>
+    <string name="update_installed_text">Via wifi geïnstalleerd terwijl er geen auto verbonden was.</string>
+    <string name="update_installed_title">Gearslip bijgewerkt naar %1$s</string>
+    <string name="update_silent">Updates zelf installeren</string>
+    <string name="update_silent_sub">Alleen definitieve versies, via wifi, als er geen auto verbonden is</string>
+    <string name="assist_listening">Ik luister…</string>
+    <string name="assist_one_moment">Even geduld…</string>
+    <string name="assist_examples">Probeer “navigate home” of “play” en een artiest. Zeg “help” voor meer.</string>
+    <string name="assist_grant">Toestaan</string>
+    <string name="density_custom_title">Aangepaste dichtheid</string>
+    <string name="density_custom_label">DPI</string>
+    <string name="density_custom_note">Elke waarde van %1$d tot %2$d. Lager past meer op het scherm, hoger maakt alles groter.</string>
+    <string name="web_add_bookmark">Toevoegen</string>
+    <string name="web_done">Klaar</string>
+    <string name="web_remove_bookmark">%1$s verwijderen</string>
+    <string name="web_bookmark_added">Toegevoegd aan de startpagina</string>
+    <string name="web_bookmark_removed">Verwijderd van de startpagina</string>
+    <string name="web_bookmark_this">Toevoegen aan de startpagina</string>
+    <string name="web_remove_this_bookmark">Verwijderen van de startpagina</string>
+    <string name="browser_search_engine">Zoekmachine</string>
+    <string name="browser_bookmarks">Bladwijzers</string>
+    <string name="browser_bookmarks_note">Verschijnen als tegels op de startpagina van de browser. Je kunt ook vanuit elke browser een pagina met Gearslip delen.</string>
+    <string name="browser_add_bookmark">Bladwijzer toevoegen</string>
+    <string name="browser_bookmark_name">Naam</string>
+    <string name="browser_bookmark_address">Webadres</string>
+    <string name="browser_remove">Verwijderen</string>
+    <string name="browser_adblock">Advertenties en trackers blokkeren</string>
+    <string name="browser_adblock_note">Gebruikt filterlijsten, wekelijks via wifi bijgewerkt vanaf de sites die ze publiceren.</string>
+    <string name="browser_youtube">Videoadvertenties op YouTube blokkeren</string>
+    <string name="browser_youtube_note">Slaat advertenties in video’s over. YouTube verandert vaak, dus zet dit uit als video’s niet meer afspelen.</string>
+    <string name="browser_filter_lists">Filterlijsten</string>
+    <string name="browser_add_list">Filterlijst toevoegen</string>
+    <string name="browser_list_address">Adres van de lijst</string>
+    <string name="browser_list_note">Elke lijst in Adblock Plus-formaat, zoals een voor je taal of regio.</string>
+    <string name="browser_update_lists">Lijsten nu bijwerken</string>
+    <string name="browser_lists_status">%1$d regels, bijgewerkt %2$s</string>
+    <string name="browser_lists_never">%1$d regels, uit de kopie in Gearslip</string>
+    <string name="browser_updating">Bijwerken…</string>
+    <string name="browser_update_failed">Bijwerken mislukt. %1$s</string>
+    <string name="browser_shared_added">Toegevoegd aan de startpagina van Gearslip</string>
+    <string name="browser_shared_not_url">Dat is geen webadres</string>
+    <string name="browser_share_label">Gearslip-startpagina</string>
+    <string name="summary_adblock_on">Advertenties geblokkeerd</string>
+    <string name="summary_adblock_off">Advertenties niet geblokkeerd</string>
+    <string name="car_nav_mic">Microfoonknop</string>
+    <string name="car_nav_mic_note">De assistentknop in de navigatiebalk. De spraakknop van de auto werkt hoe dan ook.</string>
+    <string name="car_apps_add">App toevoegen</string>
+    <string name="car_apps_add_note">Voor een app die de auto niet toont: de muziek speelt via de speler van Gearslip, of de berichten verschijnen in Berichten.</string>
+    <string name="car_apps_add_pick">Kies een app</string>
+    <string name="car_apps_add_as">%1$s tonen als</string>
+    <string name="car_apps_as_media">Muziek en audio</string>
+    <string name="car_apps_as_media_note">Wat er speelt, met afspelen, pauzeren en overslaan. Geen bibliotheek om door te bladeren.</string>
+    <string name="car_apps_as_messaging">Berichten</string>
+    <string name="car_apps_as_messaging_note">De meldingen, voorgelezen, met antwoorden.</string>
+    <string name="car_apps_added_by_you">Door jou toegevoegd</string>
+    <string name="car_apps_remove">%1$s verwijderen</string>
+    <string name="cert_link">Downloaden via een link</string>
+    <string name="cert_link_sub">Een certificaatbestand dat je vertrouwt, op een adres dat je plakt</string>
+    <string name="cert_link_title">Certificaat via een link</string>
+    <string name="cert_link_note">Plak het adres van een .p12-bestand, of van een certificaat en sleutel in PEM of DER. Gearslip zet het om naar de vorm die de auto nodig heeft.</string>
+    <string name="cert_link_label">Link naar certificaat of .p12</string>
+    <string name="cert_link_key">Link naar de privésleutel</string>
+    <string name="cert_link_key_note">Dat is een certificaat zonder sleutel. Plak ook de link naar de sleutel.</string>
+    <string name="cert_link_password">Wachtwoord</string>
+    <string name="cert_link_password_note">Dit bestand heeft een wachtwoord.</string>
+    <string name="cert_link_download">Downloaden</string>
+    <string name="cert_link_again">Opnieuw downloaden</string>
+    <string name="cert_link_done">Gedownload en omgezet. Het wordt gebruikt vanaf de volgende verbinding.</string>
+    <string name="cert_link_failed">Kon het niet gebruiken. %1$s</string>
 </resources>

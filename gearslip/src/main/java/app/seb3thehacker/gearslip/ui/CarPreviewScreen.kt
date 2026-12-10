@@ -1,5 +1,7 @@
 package app.seb3thehacker.gearslip.ui
 
+import app.seb3thehacker.gearslip.R
+import androidx.compose.ui.res.stringResource
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -72,6 +74,11 @@ fun CarPreviewScreen(onBack: () -> Unit) {
     // The preview is something to watch, like a map on a dash mount, so the phone stays awake on
     // it. Only here: the flag goes with this screen, and every other screen sleeps as usual.
     val view = androidx.compose.ui.platform.LocalView.current
+    // Set during composition, before the car UI below warms the forecast.
+    remember { app.seb3thehacker.gearslip.car.Weather.previewOpen = true }
+    DisposableEffect(Unit) {
+        onDispose { app.seb3thehacker.gearslip.car.Weather.previewOpen = false }
+    }
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
@@ -88,7 +95,7 @@ fun CarPreviewScreen(onBack: () -> Unit) {
     // The frame is drawn the same way in both layouts; only what surrounds it differs.
     val frameContent: @Composable (Modifier) -> Unit = { modifier ->
         if (projector == null) {
-            Text("Gearslip is this device's home screen, so the car UI is already showing there.", modifier)
+            Text(stringResource(R.string.preview_is_home), modifier)
         } else {
             CarFrame(projector, width, height, modifier.aspectRatio(width.toFloat() / height))
         }
@@ -104,7 +111,7 @@ fun CarPreviewScreen(onBack: () -> Unit) {
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp)) {
             Text(
                 "Car preview",
                 style = MaterialTheme.typography.headlineMedium,
@@ -119,7 +126,7 @@ fun CarPreviewScreen(onBack: () -> Unit) {
             frameContent(Modifier.padding(vertical = 12.dp).fillMaxWidth())
 
             Row {
-                TextButton(onClick = onBack) { Text("Back") }
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
             }
         }
     }
@@ -139,8 +146,13 @@ internal fun rememberCarProjector(width: Int, height: Int, density: Int, name: S
         // No surface yet: the SurfaceView in CarFrame hands its own over once it exists, and the
         // display draws straight into it. Copying each frame into a Bitmap instead cost two
         // full-size allocations per frame on the main thread, and taps lagged with the size.
-        projector.start(null, width, height, density, name = name) { latestContent() }
-        onDispose { projector.stop() }
+        // Drawn like a 30 fps car, the rate most cars ask for, so the preview costs what a drive does.
+        CarEnvironment.frameRate = PREVIEW_FPS
+        projector.start(null, width, height, density, frameRate = PREVIEW_FPS, name = name) { latestContent() }
+        onDispose {
+            projector.stop()
+            CarEnvironment.frameRate = 0
+        }
     }
     return projector
 }
@@ -226,11 +238,6 @@ private fun Fullscreen(
         onDispose { insets.show(WindowInsetsCompat.Type.systemBars()) }
     }
 
-    // Turning the phone back upright is what normally leaves fullscreen; back still leaves the
-    // preview screen entirely rather than doing nothing, in case the phone's own rotation lock
-    // is on and turning it sideways/back isn't an option.
-    BackHandler(onBack = onBack)
-
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -249,12 +256,20 @@ private fun Fullscreen(
             maxHeight - frameHeight >= room * 2 -> Alignment.TopStart
             else -> null
         }
+        // Back steps back inside the car UI, as it does in a car, so one press no longer ends
+        // the preview and the drive's route with it. Leaving is the button beside the frame or
+        // turning the phone upright. A frame with no room for that button keeps back as the
+        // way out, in case the phone's rotation lock is on.
+        BackHandler {
+            if (corner == null) onBack()
+            else app.seb3thehacker.gearslip.car.CarKeys.onKey(android.view.KeyEvent.KEYCODE_BACK, down = true, longPress = false)
+        }
         if (corner != null) {
             FilledTonalIconButton(
                 onClick = onBack,
                 modifier = Modifier.align(corner).padding(8.dp),
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "Leave the car preview")
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.preview_leave))
             }
         }
     }
@@ -303,3 +318,5 @@ private fun previewFrame(
         }
     }
 }
+
+private const val PREVIEW_FPS = 30

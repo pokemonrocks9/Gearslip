@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -39,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 /** Where Gearslip lives outside the app: support, the chat room, and the code. */
 internal object GearslipLinks {
     const val BUY_ME_A_COFFEE = "https://buymeacoffee.com/seb3thehacker"
-    const val LIBERAPAY = "https://liberapay.com/Seb3thehacker"
     /** A card payment page for giving once, any amount. Its row stays hidden while this is empty. */
     const val PAYMENT_LINK = ""
     /** Gearslip's Monero address. Its row stays hidden while this is empty. */
@@ -47,10 +47,11 @@ internal object GearslipLinks {
     const val MATRIX = "https://matrix.to/#/!mf0_mgBd5KqKpc9FfX_wHp1jFCcwAtPrndIn_oGIyMk?via=matrix.org"
     const val SOURCE = "https://github.com/twinksoftware/gearslip"
     const val CARS = "$SOURCE/blob/main/CARS.md"
+    const val PRIVACY = "$SOURCE/blob/main/PRIVACY.md"
     const val TRANSLATE = "https://hosted.weblate.org/engage/gearslip/"
 
     /** This version's release notes on GitHub; every release is tagged v plus its version name. */
-    val RELEASE_NOTES = "$SOURCE/releases/tag/v${app.seb3thehacker.gearslip.BuildConfig.VERSION_NAME}"
+    val RELEASE_NOTES = "$SOURCE/releases/tag/v${app.seb3thehacker.gearslip.BuildConfig.VERSION_NAME.substringBefore('+')}"
 
     fun open(context: Context, url: String) {
         runCatching {
@@ -74,7 +75,7 @@ internal object GearslipLinks {
     }
 }
 
-/** The ways to support Gearslip: Liberapay first, Monero last, card once it's set up. */
+/** The ways to support Gearslip: Buy Me a Coffee first, Monero last, card once it's set up. */
 @Composable
 internal fun DonateRows() {
     val context = LocalContext.current
@@ -85,14 +86,6 @@ internal fun DonateRows() {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    SettingsRow(
-        "Liberapay",
-        Modifier.clickable { GearslipLinks.open(context, GearslipLinks.LIBERAPAY) },
-        subtitle = stringResource(R.string.about_give_regularly),
-        icon = Icons.Filled.Favorite,
-        trailing = arrow,
-    )
-    SettingsDivider()
     SettingsRow(
         "Buy Me a Coffee",
         Modifier.clickable { GearslipLinks.open(context, GearslipLinks.BUY_ME_A_COFFEE) },
@@ -192,6 +185,14 @@ internal fun AboutLinkRows() {
         Modifier.clickable { GearslipLinks.open(context, GearslipLinks.SOURCE) },
         subtitle = stringResource(R.string.about_source_sub),
         icon = Icons.Filled.Build,
+        trailing = arrow,
+    )
+    SettingsDivider()
+    SettingsRow(
+        stringResource(R.string.privacy_policy),
+        Modifier.clickable { GearslipLinks.open(context, GearslipLinks.PRIVACY) },
+        subtitle = stringResource(R.string.privacy_policy_sub),
+        icon = Icons.Filled.Lock,
         trailing = arrow,
     )
     SettingsDivider()

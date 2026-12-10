@@ -200,8 +200,6 @@
     <string name="car_right">右</string>
     <string name="car_left">左</string>
     <string name="car_autoplay">接続時に自動再生</string>
-    <string name="car_more_lyrics">歌詞の取得元を増やす</string>
-    <string name="car_more_lyrics_note">BetterLyrics と KuGou にも問い合わせ、曲名とアーティスト名が送られます。オフにすると LRCLIB のみに問い合わせます。</string>
     <string name="car_spoken_directions">音声案内</string>
     <string name="car_spoken_directions_note">地図アプリ自身の音声がすでに車で流れている場合はオフにしてください。</string>
     <string name="car_phone_speech">スマートフォンの音声認識を使う</string>
@@ -213,7 +211,7 @@
     <string name="car_vehicle_data_note">車両データのタイルを追加します。車のセンサーの値をリアルタイムで表示します。値が変わるのを確認するまで、項目名は推測にすぎません。</string>
     <string name="car_adaptive_video">映像品質の自動調整</string>
     <string name="car_adaptive_video_note">車や車の Wi-Fi が追いつかないときは画質を下げ、余裕ができたら戻します。次回の接続から有効です。</string>
-    <string name="web_page_note">車のブラウザアプリで表示します。空欄の場合は DuckDuckGo を開きます。次回の接続から有効です。</string>
+    <string name="web_page_note">車のブラウザアプリで表示されます。空欄ならブックマーク付きのスタートページが開きます。次の接続から反映されます。</string>
     <string name="car_audio">車のオーディオ</string>
     <string name="car_audio_bt">Bluetooth（おすすめ）</string>
     <string name="car_audio_bt_sub">運転のたびの確認がなく、地図アプリの音声も車から聞こえます</string>
@@ -298,8 +296,7 @@
     <string name="update_dialog_status">バージョン %1$s。%2$s。</string>
 
     <!-- About and support -->
-    <string name="about_give_regularly">毎週または毎月支援する</string>
-    <string name="about_bmac_sub" formatted="false">カードで 1 回または毎月。Buy Me a Coffee の手数料は 5%</string>
+    <string name="about_bmac_sub" formatted="false">カードで 1 回または毎月</string>
     <string name="about_give_once">1 回だけ支援する</string>
     <string name="about_any_amount">金額は自由、カードで</string>
     <string name="about_monero_sub">ウォレットを開くか、アドレスをコピー</string>
@@ -358,7 +355,6 @@
 
     <!-- Donate prompt -->
     <string name="donate_title">無事に運転できてよかった</string>
-    <string name="donate_liberapay">Liberapay で支援</string>
     <string name="donate_bmac">コーヒーをおごる</string>
     <string name="donate_card">カードで 1 回支援</string>
 
@@ -428,8 +424,6 @@
     <string name="carset_fit">画面に合わせる</string>
     <string name="off">オフ</string>
     <string name="on">オン</string>
-    <string name="carset_lyrics_from">歌詞の取得元</string>
-    <string name="carset_more_sources">取得元を増やす</string>
     <string name="carset_hide">隠す</string>
     <string name="carset_show">表示</string>
     <string name="carset_phone">電話</string>
@@ -439,7 +433,7 @@
     <string name="carset_build">ビルド</string>
     <string name="carset_whats_new_after">アップデート後の新機能</string>
     <string name="carset_whats_new_after_sub">アップデート後に初めて車が接続したとき、変更点の一覧を一度表示します。</string>
-    <string name="carset_web_default">DuckDuckGo（デフォルト）- タップして別のページを設定</string>
+    <string name="carset_web_default">スタートページ（デフォルト）- タップしてページを設定</string>
     <string name="carset_web_note">ランチャーのブラウザアプリで表示します。次回の接続から有効です。</string>
     <string name="carset_screen_fit">画面の合わせ方</string>
     <string name="carset_top">上</string>
@@ -458,7 +452,6 @@
     <string name="carset_px">%1$dpx</string>
 
     <!-- Car media app -->
-    <string name="media_open_on_phone">スマートフォンで開く</string>
     <string name="media_now_playing">再生中</string>
     <string name="media_up_next">次に再生</string>
     <string name="media_browse">ブラウズ</string>
@@ -468,7 +461,7 @@
     <string name="media_press_play">再生を押すと続きから再生します。ブラウズから探すこともできます。</string>
 
     <string name="media_keeps_library">%1$s はライブラリを公開していません。</string>
-    <string name="media_needs_access">スマートフォンで通知へのアクセスを許可すれば、Gearslip で操作できます。［設定］&gt;［通知］&gt;［通知へのアクセス］で許可してください。</string>
+    <string name="media_needs_access">通知へのアクセスがあれば、Gearslip で再生できます。駐車中にスマホで許可してください。</string>
     <string name="media_not_running">%1$s が起動していません。</string>
     <string name="media_not_running_body">%1$s は Gearslip のプレーヤーで再生されますが、スマートフォンで開いている間だけです。一度開けば、車でそのまま再生が続きます。</string>
     <string name="media_open_app">%1$s を開く</string>
@@ -658,7 +651,7 @@
     <string name="notif_title">通知</string>
     <string name="notif_clear_all">すべて消去</string>
     <string name="notif_empty">まだ何もありません。スマートフォンの新しい通知がここに表示されます。</string>
-    <string name="notif_off">通知がオフです。スマートフォンの［設定］&gt;［通知］&gt;［通知へのアクセス］で Gearslip を許可してください。</string>
+    <string name="notif_off">ここに通知を表示するには、Gearslip に通知へのアクセスが必要です。駐車中にスマホで許可してください。</string>
     <string name="notif_replied">返信済み</string>
 
     <!-- Messages -->
@@ -826,4 +819,138 @@
     <string name="settings_language">言語</string>
     <string name="settings_language_phone">スマートフォンと同じ</string>
     <string name="player_next_chapter">次のチャプター</string>
+    <string name="allow_on_phone">スマホで許可</string>
+    <string name="app_all_apps">すべてのアプリ</string>
+    <string name="bt_address_car_note">駐車中に、スマホで設定を 1 つ済ませてください。</string>
+    <string name="bt_address_card_body">車によっては、スマホの Bluetooth アドレスを知っているときだけ接続が続きます。Android はアプリにこれを教えないため、「デバイス情報」からコピーしてください。そこで Bluetooth アドレスを長押しし、［コピー］をタップしてから戻ってきてください。</string>
+    <string name="bt_address_card_title">%1$s にこのスマホを覚えてもらう</string>
+    <string name="bt_address_not_now">後で</string>
+    <string name="bt_address_open">「デバイス情報」を開く</string>
+    <string name="bt_address_type">手入力する</string>
+    <string name="bt_address_use_body">Gearslip がこれを車に渡すので、車はこれがペア設定済みのスマホだとわかります。</string>
+    <string name="bt_address_use_title">この Bluetooth アドレスを使いますか？</string>
+    <string name="bt_address_your_car">車</string>
+    <string name="car_apps_finding">アプリを探しています…</string>
+    <string name="car_apps_none">車用アプリが見つかりません</string>
+    <string name="car_apps_sub">車に表示するアプリを選びます</string>
+    <string name="car_audio_blocked">%1$s は他のアプリに音声の再生を許可していないため、Gearslip 経由では車に届きません。別の音楽アプリをお試しください。</string>
+    <string name="car_audio_switched">この車は Gearslip の実行中に Bluetooth の音楽をオフにするため、音楽は Gearslip 経由で流れるようになりました。スマホに表示される確認を許可してください。</string>
+    <string name="car_autoplay_note">車がつながったら、止まったところから音楽を再開します。</string>
+    <string name="car_density">車の画面密度</string>
+    <string name="car_density_note">アプリ内も含めて文字やボタンを大きくします。サイズを標準にして 200 DPI をお試しください。反映するには車を再接続するか、プレビューを開き直してください。ボタンが切れる場合は、DPI を下げるか「車に合わせる」を選んでください。</string>
+    <string name="car_directions_over_music">音楽チャンネルで案内</string>
+    <string name="car_directions_over_music_note">音声案内のあとに接続が切れたり再起動したりする車向けです。Gearslip は車の案内チャンネルを使わず、案内を音楽に重ねて流します。</string>
+    <string name="car_experimental_note">テスト中の機能です。すべての車で動くとは限りません。</string>
+    <string name="car_player_beside_map_note">ドッキングボタンをタップしたときに、プレーヤーが付く地図の側です。</string>
+    <string name="carset_advanced">詳細設定</string>
+    <string name="carset_experimental_heading">試験運用</string>
+    <string name="carset_fit_needs_car">この調整を保存するには車を接続してください。</string>
+    <string name="choice_density_car">車に合わせる</string>
+    <string name="choice_density_dpi">%1$d DPI</string>
+    <string name="choice_density_custom">カスタム…</string>
+    <string name="dialer_missed">不在着信 · %1$s</string>
+    <string name="dialer_no_recents">最近の通話はありません。</string>
+    <string name="dialer_recents">履歴</string>
+    <string name="dialer_recents_needs_permission">最近の通話を表示するには、Gearslip に通話履歴の権限が必要です。</string>
+    <string name="help_bluetooth_first">ケーブルより先に Bluetooth をつなぐ。</string>
+    <string name="help_bluetooth_first_detail">Bluetooth で音楽がつながらない場合は、先に車に Bluetooth でスマホを見つけさせてから、ケーブルを挿してください。ケーブルが先だと混乱する車があります。</string>
+    <string name="help_usb_data">USB データを許可する。</string>
+    <string name="help_usb_data_detail">GrapheneOS は USB ポートのデータをブロックできます。USB-C ポートの管理が「充電のみ」になっていると、データケーブルでも車はスマホを認識しません。データを許可する設定にしてください。</string>
+    <string name="launcher_in_car">このデバイスは車に接続されているので、Gearslip は車の画面に表示されています。</string>
+    <string name="launcher_open_gearslip">Gearslip を開く</string>
+    <string name="nav_arrival">到着</string>
+    <string name="nav_lane_any">どの車線でも可</string>
+    <string name="nav_lane_from_left">左から %1$d 番目の車線へ</string>
+    <string name="nav_lane_from_right">右から %1$d 番目の車線へ</string>
+    <plurals name="nav_lane_left">
+        <item quantity="other">左側の %d 車線へ</item>
+    </plurals>
+    <string name="nav_lane_middle">中央の車線へ</string>
+    <string name="nav_lane_middle_lanes">中央の車線へ</string>
+    <plurals name="nav_lane_right">
+        <item quantity="other">右側の %d 車線へ</item>
+    </plurals>
+    <string name="nav_to_go">残り</string>
+    <string name="privacy_policy">プライバシー ポリシー</string>
+    <string name="privacy_policy_sub">Gearslip が何を、誰に、なぜ送るか</string>
+    <string name="settings_bt_address">スマホの Bluetooth アドレス</string>
+    <string name="settings_bt_address_hint">Android の設定の「デバイス情報」からコピーしてください。Gearslip がこれを車に渡すので、車はケーブルにつながったスマホがペア設定済みのものだとわかります。</string>
+    <string name="settings_bt_address_invalid">Bluetooth アドレスではありません。12:34:56:78:9A:BC のような形式です。</string>
+    <string name="settings_bt_address_off">未設定。Gearslip の接続時に Bluetooth を切る車でのみ使います。</string>
+    <string name="settings_use_as_launcher">ランチャーとして使う</string>
+    <string name="settings_use_as_launcher_off">カーナビやダッシュボードのタブレット向けです。Gearslip の車画面がこのデバイスのホーム画面になります。</string>
+    <string name="settings_use_as_launcher_on">Gearslip をこのデバイスのホーム画面にできます。「デフォルトのホームアプリ」で選んでください。</string>
+    <string name="status_no_car">スマホは充電中ですが、車から応答がありません。充電専用のケーブルもあるので、データを通すケーブルをお試しください。</string>
+    <string name="status_no_car_graphene">スマホは充電中ですが、車から応答がありません。「セキュリティとプライバシー」の USB-C ポートの管理がデータを許可していて、「充電のみ」になっていないか確認してください。</string>
+    <string name="status_open_settings">設定を開く</string>
+    <string name="status_stuck_cable">車にまだ Gearslip が表示されていません。ケーブルを抜いて数秒待ち、挿し直してください。何度も起きる場合は、別のケーブルや USB ポートを試し、issue でログを共有してください。</string>
+    <string name="status_stuck_wireless">車にまだ Gearslip が表示されていません。車の電源を入れ直すか、ケーブルで接続してください。何度も起きる場合は、issue でログを共有してください。</string>
+    <string name="update_installed_text">車が接続されていないときに Wi-Fi でインストールしました。</string>
+    <string name="update_installed_title">Gearslip を %1$s に更新しました</string>
+    <string name="update_silent">アップデートを自動でインストール</string>
+    <string name="update_silent_sub">正式版のみ、Wi-Fi 接続時、車が接続されていないときに</string>
+    <string name="assist_listening">聞いています…</string>
+    <string name="assist_one_moment">少々お待ちください…</string>
+    <string name="assist_examples">「navigate home」や「play」＋アーティスト名を試してください。「help」で一覧を表示します。</string>
+    <string name="assist_grant">許可</string>
+    <string name="density_custom_title">カスタム密度</string>
+    <string name="density_custom_label">DPI</string>
+    <string name="density_custom_note">%1$d～%2$d の値を入力します。小さいほど画面に多く表示され、大きいほどすべてが大きくなります。</string>
+    <string name="web_add_bookmark">追加</string>
+    <string name="web_done">完了</string>
+    <string name="web_remove_bookmark">%1$s を削除</string>
+    <string name="web_bookmark_added">スタートページに追加しました</string>
+    <string name="web_bookmark_removed">スタートページから削除しました</string>
+    <string name="web_bookmark_this">スタートページに追加</string>
+    <string name="web_remove_this_bookmark">スタートページから削除</string>
+    <string name="browser_search_engine">検索エンジン</string>
+    <string name="browser_bookmarks">ブックマーク</string>
+    <string name="browser_bookmarks_note">ブラウザのスタートページにタイルで表示されます。どのブラウザからでもページを Gearslip に共有して追加できます。</string>
+    <string name="browser_add_bookmark">ブックマークを追加</string>
+    <string name="browser_bookmark_name">名前</string>
+    <string name="browser_bookmark_address">ウェブアドレス</string>
+    <string name="browser_remove">削除</string>
+    <string name="browser_adblock">広告とトラッカーをブロック</string>
+    <string name="browser_adblock_note">フィルタリストを使います。リストは毎週 Wi-Fi で公開元のサイトから更新されます。</string>
+    <string name="browser_youtube">YouTube の動画広告をブロック</string>
+    <string name="browser_youtube_note">動画内の広告をスキップします。YouTube はよく変わるので、動画が再生されなくなったらオフにしてください。</string>
+    <string name="browser_filter_lists">フィルタリスト</string>
+    <string name="browser_add_list">フィルタリストを追加</string>
+    <string name="browser_list_address">リストのアドレス</string>
+    <string name="browser_list_note">Adblock Plus 形式のリストなら何でも使えます。言語や地域向けのリストなど。</string>
+    <string name="browser_update_lists">今すぐリストを更新</string>
+    <string name="browser_lists_status">%1$d 件のルール、%2$s に更新</string>
+    <string name="browser_lists_never">%1$d 件のルール、Gearslip 内蔵のコピー</string>
+    <string name="browser_updating">更新しています…</string>
+    <string name="browser_update_failed">更新できませんでした。%1$s</string>
+    <string name="browser_shared_added">Gearslip のスタートページに追加しました</string>
+    <string name="browser_shared_not_url">ウェブアドレスではありません</string>
+    <string name="browser_share_label">Gearslip スタートページ</string>
+    <string name="summary_adblock_on">広告をブロック中</string>
+    <string name="summary_adblock_off">広告をブロックしない</string>
+    <string name="car_nav_mic">マイクボタン</string>
+    <string name="car_nav_mic_note">ナビゲーションバーのアシスタントボタンです。車の音声ボタンはどちらでも使えます。</string>
+    <string name="car_apps_add">アプリを追加</string>
+    <string name="car_apps_add_note">車に表示されないアプリ向けです。音楽は Gearslip のプレーヤーで再生され、メッセージはメッセージ画面に表示されます。</string>
+    <string name="car_apps_add_pick">アプリを選択</string>
+    <string name="car_apps_add_as">%1$s の表示方法</string>
+    <string name="car_apps_as_media">音楽とオーディオ</string>
+    <string name="car_apps_as_media_note">再生中の曲と、再生・一時停止・スキップ。ライブラリの閲覧はできません。</string>
+    <string name="car_apps_as_messaging">メッセージ</string>
+    <string name="car_apps_as_messaging_note">通知を読み上げ、返信できます。</string>
+    <string name="car_apps_added_by_you">自分で追加</string>
+    <string name="car_apps_remove">%1$s を削除</string>
+    <string name="cert_link">リンクからダウンロード</string>
+    <string name="cert_link_sub">信頼できる証明書ファイルを、貼り付けたアドレスから</string>
+    <string name="cert_link_title">リンクから証明書</string>
+    <string name="cert_link_note">.p12 ファイル、または PEM か DER の証明書と鍵のアドレスを貼り付けてください。Gearslip が車に必要な形式に変換します。</string>
+    <string name="cert_link_label">証明書または .p12 のリンク</string>
+    <string name="cert_link_key">秘密鍵のリンク</string>
+    <string name="cert_link_key_note">鍵のない証明書です。鍵のリンクも貼り付けてください。</string>
+    <string name="cert_link_password">パスワード</string>
+    <string name="cert_link_password_note">このファイルにはパスワードがあります。</string>
+    <string name="cert_link_download">ダウンロード</string>
+    <string name="cert_link_again">もう一度ダウンロード</string>
+    <string name="cert_link_done">ダウンロードして変換しました。次の接続から使われます。</string>
+    <string name="cert_link_failed">使用できませんでした。%1$s</string>
 </resources>

@@ -200,8 +200,6 @@
     <string name="car_right">Direita</string>
     <string name="car_left">Esquerda</string>
     <string name="car_autoplay">Tocar ao conectar</string>
-    <string name="car_more_lyrics">Mais fontes de letras</string>
-    <string name="car_more_lyrics_note">Também consulta o BetterLyrics e o KuGou, que recebem o nome e o artista da música. Desativado, consulta só o LRCLIB.</string>
     <string name="car_spoken_directions">Instruções faladas</string>
     <string name="car_spoken_directions_note">Desative se a voz do seu app de mapas já toca no carro.</string>
     <string name="car_phone_speech">Usar o reconhecimento de voz do celular</string>
@@ -213,7 +211,7 @@
     <string name="car_vehicle_data_note">Adiciona um bloco Dados do veículo: uma leitura ao vivo dos sensores do carro. Os nomes dos campos são palpites até você ver um deles mudar.</string>
     <string name="car_adaptive_video">Qualidade de vídeo adaptável</string>
     <string name="car_adaptive_video_note">Reduz a qualidade da imagem quando o carro ou o Wi-Fi dele não acompanha, e aumenta de novo quando consegue. Vale na próxima conexão.</string>
-    <string name="web_page_note">Mostrada pelo app Navegador no carro. Em branco, abre o DuckDuckGo. Vale na próxima conexão.</string>
+    <string name="web_page_note">Mostrada pelo app Navegador no carro. Vazio abre a página inicial com seus favoritos. Vale na próxima conexão.</string>
     <string name="car_audio">Áudio do carro</string>
     <string name="car_audio_bt">Bluetooth (recomendado)</string>
     <string name="car_audio_bt_sub">Nenhum pedido a cada viagem, e a voz do seu app de mapas chega ao carro</string>
@@ -298,8 +296,7 @@
     <string name="update_dialog_status">Versão %1$s. %2$s.</string>
 
     <!-- About and support -->
-    <string name="about_give_regularly">Doe toda semana ou todo mês</string>
-    <string name="about_bmac_sub" formatted="false">Doe uma vez ou todo mês, com cartão. O Buy Me a Coffee fica com 5%</string>
+    <string name="about_bmac_sub" formatted="false">Doe uma vez ou todo mês, com cartão</string>
     <string name="about_give_once">Doar uma vez</string>
     <string name="about_any_amount">Qualquer valor, com cartão</string>
     <string name="about_monero_sub">Abra sua carteira ou copie o endereço</string>
@@ -360,7 +357,6 @@
 
     <!-- Donate prompt -->
     <string name="donate_title">Que bom que a viagem funcionou</string>
-    <string name="donate_liberapay">Apoie no Liberapay</string>
     <string name="donate_bmac">Me pague um café</string>
     <string name="donate_card">Doar uma vez com cartão</string>
 
@@ -430,8 +426,6 @@
     <string name="carset_fit">Ajustar à tela</string>
     <string name="off">Desativado</string>
     <string name="on">Ativado</string>
-    <string name="carset_lyrics_from">Letras de</string>
-    <string name="carset_more_sources">Mais fontes</string>
     <string name="carset_hide">Ocultar</string>
     <string name="carset_show">Mostrar</string>
     <string name="carset_phone">Celular</string>
@@ -441,7 +435,7 @@
     <string name="carset_build">Build</string>
     <string name="carset_whats_new_after">Novidades após atualizações</string>
     <string name="carset_whats_new_after_sub">Mostrar a lista de mudanças uma vez, na primeira conexão do carro após uma atualização.</string>
-    <string name="carset_web_default">DuckDuckGo (padrão) - toque para definir outra página</string>
+    <string name="carset_web_default">Página inicial (padrão) - toque para definir uma página</string>
     <string name="carset_web_note">Mostrada pelo app Navegador no launcher. Vale na próxima conexão.</string>
     <string name="carset_screen_fit">Ajuste da tela</string>
     <string name="carset_top">Topo</string>
@@ -460,7 +454,6 @@
     <string name="carset_px">%1$dpx</string>
 
     <!-- Car media app -->
-    <string name="media_open_on_phone">Abrir no celular</string>
     <string name="media_now_playing">Tocando agora</string>
     <string name="media_up_next">A seguir</string>
     <string name="media_browse">Navegar</string>
@@ -470,7 +463,7 @@
     <string name="media_press_play">Aperte o play para continuar de onde parou, ou encontre algo em Navegar.</string>
 
     <string name="media_keeps_library">%1$s não compartilha a biblioteca.</string>
-    <string name="media_needs_access">O Gearslip ainda pode controlá-lo se tiver acesso às notificações no celular. Permita em Configurações &gt; Notificações &gt; Acesso a notificações.</string>
+    <string name="media_needs_access">O Gearslip ainda pode tocar quando tiver acesso às notificações. Permita no celular quando estiver estacionado.</string>
     <string name="media_not_running">%1$s não está aberto.</string>
     <string name="media_not_running_body">%1$s toca pelo player do Gearslip, mas só enquanto está aberto no celular. Abra uma vez e ele continua tocando aqui no carro.</string>
     <string name="media_open_app">Abrir %1$s</string>
@@ -662,7 +655,7 @@
     <string name="notif_title">Notificações</string>
     <string name="notif_clear_all">Limpar tudo</string>
     <string name="notif_empty">Nada ainda. Novas notificações do celular aparecerão aqui.</string>
-    <string name="notif_off">As notificações estão desativadas. Permita o Gearslip em Configurações &gt; Notificações &gt; Acesso a notificações no celular.</string>
+    <string name="notif_off">O Gearslip precisa de acesso às notificações para mostrá-las aqui. Permita no celular quando estiver estacionado.</string>
     <string name="notif_replied">Respondida</string>
 
     <!-- Messages -->
@@ -842,4 +835,142 @@
     <string name="settings_language">Idioma</string>
     <string name="settings_language_phone">O mesmo do celular</string>
     <string name="player_next_chapter">Próximo capítulo</string>
+    <string name="allow_on_phone">Permitir no celular</string>
+    <string name="app_all_apps">Todos os apps</string>
+    <string name="bt_address_car_note">Conclua uma etapa da configuração no celular quando estiver estacionado.</string>
+    <string name="bt_address_card_body">Alguns carros só continuam conectados se souberem o endereço Bluetooth do celular. O Android esconde esse endereço dos apps, então copie em Sobre o telefone. Toque e segure o endereço Bluetooth, toque em Copiar e volte.</string>
+    <string name="bt_address_card_title">Ajude %1$s a reconhecer este celular</string>
+    <string name="bt_address_not_now">Agora não</string>
+    <string name="bt_address_open">Abrir Sobre o telefone</string>
+    <string name="bt_address_type">Digitar</string>
+    <string name="bt_address_use_body">O Gearslip passa o endereço para o seu carro, para ele saber que este é o celular pareado.</string>
+    <string name="bt_address_use_title">Usar este endereço Bluetooth?</string>
+    <string name="bt_address_your_car">o seu carro</string>
+    <string name="car_apps_finding">Procurando apps…</string>
+    <string name="car_apps_none">Nenhum app para carro encontrado</string>
+    <string name="car_apps_sub">Escolha quais apps aparecem no carro</string>
+    <string name="car_audio_blocked">%1$s não deixa outros apps tocarem o som dele, então ele não chega ao carro pelo Gearslip. Tente outro app de música.</string>
+    <string name="car_audio_switched">Este carro desliga a música por Bluetooth enquanto o Gearslip roda, então a música agora passa pelo Gearslip. Permita o aviso no seu celular.</string>
+    <string name="car_autoplay_note">Retoma a música de onde parou assim que o carro conecta.</string>
+    <string name="car_density">Densidade da tela do carro</string>
+    <string name="car_density_note">Texto e controles maiores, inclusive nos apps. Tente 200 DPI com Tamanho em Normal. Reconecte o carro ou reabra a prévia para aplicar. Se os controles ficarem cortados, escolha menos DPI ou Do carro.</string>
+    <string name="car_directions_over_music">Instruções pelo canal de música</string>
+    <string name="car_directions_over_music_note">Para um carro que cai a conexão ou reinicia depois de uma instrução falada. O Gearslip mistura cada instrução na música em vez de usar o canal de navegação do carro.</string>
+    <string name="car_experimental_note">Recursos ainda em teste. Podem não funcionar em todos os carros.</string>
+    <string name="car_player_beside_map_note">O lado do mapa onde o player se encaixa quando você toca no botão de encaixar.</string>
+    <string name="carset_advanced">Avançado</string>
+    <string name="carset_experimental_heading">Experimental</string>
+    <string name="carset_fit_needs_car">Conecte um carro para salvar este ajuste para ele.</string>
+    <string name="choice_density_car">Do carro</string>
+    <string name="choice_density_dpi">%1$d DPI</string>
+    <string name="choice_density_custom">Personalizado…</string>
+    <string name="dialer_missed">Perdida · %1$s</string>
+    <string name="dialer_no_recents">Nenhuma chamada recente.</string>
+    <string name="dialer_recents">Recentes</string>
+    <string name="dialer_recents_needs_permission">O Gearslip precisa da permissão Registro de chamadas para listar as chamadas recentes.</string>
+    <string name="help_bluetooth_first">Conecte o Bluetooth antes do cabo.</string>
+    <string name="help_bluetooth_first_detail">Se a música por Bluetooth não conectar, deixe o carro achar o celular por Bluetooth primeiro e depois conecte o cabo. Alguns carros se confundem quando o cabo vem primeiro.</string>
+    <string name="help_usb_data">Permita dados por USB.</string>
+    <string name="help_usb_data_detail">O GrapheneOS pode bloquear dados na porta USB. Se o controle da porta USB-C estiver em Somente carregamento, o carro nunca vê o celular, mesmo com um cabo de dados. Ajuste para permitir dados.</string>
+    <string name="launcher_in_car">Este aparelho está conectado a um carro, então o Gearslip está na tela do carro.</string>
+    <string name="launcher_open_gearslip">Abrir Gearslip</string>
+    <string name="nav_arrival">chegada</string>
+    <string name="nav_lane_any">Qualquer faixa</string>
+    <string name="nav_lane_from_left">Use a faixa %1$d a partir da esquerda</string>
+    <string name="nav_lane_from_right">Use a faixa %1$d a partir da direita</string>
+    <plurals name="nav_lane_left">
+        <item quantity="one">Use a faixa da esquerda</item>
+        <item quantity="many">Use as %d faixas da esquerda</item>
+        <item quantity="other">Use as %d faixas da esquerda</item>
+    </plurals>
+    <string name="nav_lane_middle">Use a faixa do meio</string>
+    <string name="nav_lane_middle_lanes">Use as faixas do meio</string>
+    <plurals name="nav_lane_right">
+        <item quantity="one">Use a faixa da direita</item>
+        <item quantity="many">Use as %d faixas da direita</item>
+        <item quantity="other">Use as %d faixas da direita</item>
+    </plurals>
+    <string name="nav_to_go">restantes</string>
+    <string name="privacy_policy">Política de privacidade</string>
+    <string name="privacy_policy_sub">O que o Gearslip envia, para quem e por quê</string>
+    <string name="settings_bt_address">Endereço Bluetooth do celular</string>
+    <string name="settings_bt_address_hint">Copie nas configurações do Android, em Sobre o telefone. O Gearslip passa o endereço para o carro, para ele saber que o celular no cabo é o pareado.</string>
+    <string name="settings_bt_address_invalid">Isso não é um endereço Bluetooth. Ele se parece com 12:34:56:78:9A:BC.</string>
+    <string name="settings_bt_address_off">Não definido. Só para um carro que desliga o Bluetooth quando o Gearslip conecta.</string>
+    <string name="settings_use_as_launcher">Usar como inicializador</string>
+    <string name="settings_use_as_launcher_off">Para uma central multimídia ou um tablet no painel. A tela de carro do Gearslip vira a tela inicial deste aparelho.</string>
+    <string name="settings_use_as_launcher_on">O Gearslip pode ser a tela inicial deste aparelho. Escolha em App de início padrão.</string>
+    <string name="status_no_car">O celular está carregando, mas nenhum carro respondeu. Alguns cabos só carregam; tente um que transmita dados.</string>
+    <string name="status_no_car_graphene">O celular está carregando, mas nenhum carro respondeu. Verifique se o controle da porta USB-C, em Segurança e privacidade, permite dados e não está em Somente carregamento.</string>
+    <string name="status_open_settings">Abrir configurações</string>
+    <string name="status_stuck_cable">O carro ainda não mostrou o Gearslip. Desconecte o cabo, espere alguns segundos e conecte de novo. Se continuar, tente outro cabo ou porta USB e compartilhe o registro em uma issue.</string>
+    <string name="status_stuck_wireless">O carro ainda não mostrou o Gearslip. Desligue e ligue o carro, ou conecte com um cabo. Se continuar, compartilhe o registro em uma issue.</string>
+    <string name="update_installed_text">Instalada pelo Wi-Fi enquanto nenhum carro estava conectado.</string>
+    <string name="update_installed_title">Gearslip atualizado para %1$s</string>
+    <string name="update_silent">Instalar atualizações sozinho</string>
+    <string name="update_silent_sub">Só versões finais, pelo Wi-Fi, quando nenhum carro está conectado</string>
+    <string name="assist_listening">Ouvindo…</string>
+    <string name="assist_one_moment">Um momento…</string>
+    <string name="assist_examples">Tente “navigate home” ou “play” e um artista. Diga “help” para ver mais.</string>
+    <string name="assist_grant">Permitir</string>
+    <string name="density_custom_title">Densidade personalizada</string>
+    <string name="density_custom_label">DPI</string>
+    <string name="density_custom_note">Qualquer valor de %1$d a %2$d. Menor cabe mais na tela; maior deixa tudo maior.</string>
+    <string name="web_add_bookmark">Adicionar</string>
+    <string name="web_done">Concluir</string>
+    <string name="web_remove_bookmark">Remover %1$s</string>
+    <string name="web_bookmark_added">Adicionado à página inicial</string>
+    <string name="web_bookmark_removed">Removido da página inicial</string>
+    <string name="web_bookmark_this">Adicionar à página inicial</string>
+    <string name="web_remove_this_bookmark">Remover da página inicial</string>
+    <string name="browser_search_engine">Mecanismo de busca</string>
+    <string name="browser_bookmarks">Favoritos</string>
+    <string name="browser_bookmarks_note">Aparecem como blocos na página inicial do navegador. Você também pode compartilhar uma página com o Gearslip de qualquer navegador.</string>
+    <string name="browser_add_bookmark">Adicionar favorito</string>
+    <string name="browser_bookmark_name">Nome</string>
+    <string name="browser_bookmark_address">Endereço da web</string>
+    <string name="browser_remove">Remover</string>
+    <string name="browser_adblock">Bloquear anúncios e rastreadores</string>
+    <string name="browser_adblock_note">Usa listas de filtros, atualizadas toda semana pelo Wi-Fi a partir dos sites que as publicam.</string>
+    <string name="browser_youtube">Bloquear anúncios de vídeos do YouTube</string>
+    <string name="browser_youtube_note">Pula os anúncios dentro dos vídeos. O YouTube muda com frequência, então desative se os vídeos pararem de tocar.</string>
+    <string name="browser_filter_lists">Listas de filtros</string>
+    <string name="browser_add_list">Adicionar lista de filtros</string>
+    <string name="browser_list_address">Endereço da lista</string>
+    <string name="browser_list_note">Qualquer lista no formato Adblock Plus, como uma para o seu idioma ou região.</string>
+    <string name="browser_update_lists">Atualizar listas agora</string>
+    <string name="browser_lists_status">%1$d regras, atualizadas %2$s</string>
+    <string name="browser_lists_never">%1$d regras, da cópia incluída no Gearslip</string>
+    <string name="browser_updating">Atualizando…</string>
+    <string name="browser_update_failed">Não foi possível atualizar. %1$s</string>
+    <string name="browser_shared_added">Adicionado à página inicial do Gearslip</string>
+    <string name="browser_shared_not_url">Isso não é um endereço da web</string>
+    <string name="browser_share_label">Página inicial do Gearslip</string>
+    <string name="summary_adblock_on">Anúncios bloqueados</string>
+    <string name="summary_adblock_off">Anúncios não bloqueados</string>
+    <string name="car_nav_mic">Botão do microfone</string>
+    <string name="car_nav_mic_note">O botão do assistente na barra de navegação. O botão de voz do carro funciona de qualquer jeito.</string>
+    <string name="car_apps_add">Adicionar um app</string>
+    <string name="car_apps_add_note">Para um app que o carro não lista: a música toca pelo player do Gearslip, ou as mensagens aparecem em Mensagens.</string>
+    <string name="car_apps_add_pick">Escolha um app</string>
+    <string name="car_apps_add_as">Mostrar %1$s como</string>
+    <string name="car_apps_as_media">Música e áudio</string>
+    <string name="car_apps_as_media_note">O que está tocando, com tocar, pausar e pular. Não há biblioteca para navegar.</string>
+    <string name="car_apps_as_messaging">Mensagens</string>
+    <string name="car_apps_as_messaging_note">As notificações dele, lidas em voz alta, com respostas.</string>
+    <string name="car_apps_added_by_you">Adicionado por você</string>
+    <string name="car_apps_remove">Remover %1$s</string>
+    <string name="cert_link">Baixar de um link</string>
+    <string name="cert_link_sub">Um arquivo de certificado confiável, em um endereço que você cola</string>
+    <string name="cert_link_title">Certificado de um link</string>
+    <string name="cert_link_note">Cole o endereço de um arquivo .p12, ou de um certificado e sua chave em PEM ou DER. O Gearslip converte para o formato que o carro precisa.</string>
+    <string name="cert_link_label">Link do certificado ou do .p12</string>
+    <string name="cert_link_key">Link da chave privada</string>
+    <string name="cert_link_key_note">É um certificado sem a chave. Cole também o link da chave.</string>
+    <string name="cert_link_password">Senha</string>
+    <string name="cert_link_password_note">Este arquivo tem senha.</string>
+    <string name="cert_link_download">Baixar</string>
+    <string name="cert_link_again">Baixar de novo</string>
+    <string name="cert_link_done">Baixado e convertido. Será usado a partir da próxima conexão.</string>
+    <string name="cert_link_failed">Não foi possível usar. %1$s</string>
 </resources>

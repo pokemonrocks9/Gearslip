@@ -2,7 +2,8 @@
 
 # Gearslip
 
-An Android Auto alternative built for everyone.
+Gearslip is an Android app that puts your phone's maps, music, calls, and messages on your
+car's screen, in place of Android Auto. An Android Auto alternative built for everyone.
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/twinksoftware/gearslip)
 
@@ -26,7 +27,7 @@ Questions, ideas? [Join the discussion on Matrix](https://matrix.to/#/!mf0_mgBd5
 | | |
 |---|---|
 | **Cars** | Most cars, over USB or wireless. Some cars from about 2020 on need a certificate of your own. [CARS.md](CARS.md) lists the cars drivers have confirmed. |
-| **Maps** | Organic Maps, Vela, OsmAnd, Waze, Flitsmeister, MAPS.ME, and MapQuest on the car screen, alerts included. Turns from Google Maps or Waze on the phone show in the nav bar and on the instrument cluster. |
+| **Maps** | Organic Maps, Vela, OsmAnd, Flitsmeister, MAPS.ME, and MapQuest on the car screen, alerts included. Turns from Google Maps on the phone show in the nav bar and on the instrument cluster. |
 | **Music** | Any app built for car screens, with Now Playing, Up Next, search, and lyrics. Spotify plays through Gearslip's own player. |
 | **Calls** | Dial or search contacts, and answer or decline on the car screen. Calls use the car's Bluetooth. |
 | **Messages** | Read aloud on arrival, with a reply by voice or a quick reply. |
@@ -60,7 +61,17 @@ Questions, ideas? [Join the discussion on Matrix](https://matrix.to/#/!mf0_mgBd5
 - **Messages and notifications.** Only messages, missed calls, alarms, and reminders
   interrupt you. The rest wait on the dashboard. Music pauses while Gearslip speaks or
   listens.
+- **Sound in the car.** Music plays over the car's Bluetooth or through Gearslip for clearer
+  sound. With the free [Shizuku](https://shizuku.rikka.app/) app, every app's sound reaches the
+  car, and Android stops asking to share the screen each drive.
 - **Voice.** Tap the mic or press the talk button on the wheel. Say "help" for the full list.
+  Gearslip listens with the phone's own speech recognition when it works offline, with its own
+  models, or with a speech server you run yourself.
+- **Commands from other apps.** Tasker, Home Assistant, or another assistant can tell Gearslip
+  what to do, as if you'd said it. Turn on Commands from other apps in Sound and voice.
+  [docs/BUILDING_APPS.md](docs/BUILDING_APPS.md#sending-commands-to-gearslip) shows how.
+- **A cooler phone.** Choose Light video quality for a phone that runs hot. If the phone gets
+  hot anyway, Gearslip lowers the picture's quality until it cools.
 - **The web.** A browser with an address bar, back and forward, and its own keyboard.
 - **Weather and the day ahead.** A dashboard shows the week's calendar beside the weather.
 - **Your apps, your order.** Apps group by kind. Press and hold one to move it, and hide
@@ -164,6 +175,13 @@ open-source head unit software. I watch the phone's temperature too, so a new fe
 cook it. Then I beg my friends to try it in their cars, so it works in as many makes, models,
 and years as possible. If something breaks, that's on me, so please open an issue.
 
+Automated checks run on every push and pull request, and again each week.
+[CodeQL](https://codeql.github.com/) reads the Kotlin and the GitHub workflows for security
+bugs. [Trivy](https://trivy.dev/) looks for leaked secrets, libraries with known holes, and
+risky build settings. GitHub's secret scanning watches every commit, and Dependabot opens a
+fix as soon as a library Gearslip uses has a security update. I clear what they find before
+each release.
+
 ## Building
 
 ```
@@ -179,8 +197,20 @@ keystore. Without them, the debug build still works.
 
 ## Writing apps for Gearslip
 
-[docs/BUILDING_APPS.md](docs/BUILDING_APPS.md) specifies how to write apps that Gearslip
-can render: templated apps, media apps, and the Gearslip app protocol.
+Gearslip shows three kinds of app on the car screen:
+
+- **Android Auto apps.** An app built with the Car App Library works unchanged, once it lets
+  Gearslip in.
+- **Media and messaging apps.** Any app that already works with Android Auto's player or
+  messages.
+- **Gearslip apps.** Write these with the
+  **[Gearslip SDK](https://github.com/twinksoftware/gearslip-sdk)**. Your app describes each
+  screen as a list, a grid, a pane, or a message, and Gearslip draws it in the car's own style.
+  The SDK is licensed under Apache-2.0, so apps of any license can use it, and its sample app
+  shows every part.
+
+[docs/BUILDING_APPS.md](docs/BUILDING_APPS.md) specifies all three, including how an app checks
+that it's talking to the real Gearslip.
 
 ## How Gearslip talks to cars
 
@@ -192,6 +222,10 @@ of Google's Android Auto code.
 Gearslip ships without a certificate. On first launch you choose where yours comes from:
 download the one the aasdk project publishes, or import a file of your own. The
 certificate stays on your phone. Gearslip never uploads, backs up, or logs it.
+
+**Why "Gearslip"?** The Android Auto app's package name is
+`com.google.android.projection.gearhead`. Gearslip keeps the gear and adds slip, for slipping
+into a spot only Google's own app was meant to fill.
 
 ## Trademarks
 

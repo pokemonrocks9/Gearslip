@@ -1,25 +1,31 @@
 package app.seb3thehacker.gearslip.update
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import app.seb3thehacker.gearslip.BuildConfig
 import app.seb3thehacker.gearslip.GearslipActivity
 import app.seb3thehacker.gearslip.GearslipLog
+import app.seb3thehacker.gearslip.R
 import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.notify.CarMotion
 import app.seb3thehacker.gearslip.notify.CarNotification
 import app.seb3thehacker.gearslip.notify.CarNotifications
+import app.seb3thehacker.gearslip.wireless.WirelessAuto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,12 +48,16 @@ import java.security.MessageDigest
  * Nothing runs in the background otherwise, and nothing else is sent: the request is the same one
  * a browser makes for the release page. Debug builds never check on their own.
  *
+ * On Stable, a new version also installs by itself on Wi-Fi while no car is connected, without
+ * Android asking, once Gearslip has installed itself before. Android allows that only to the app
+ * that installed the current version, so the first update from a browser download still asks.
+ *
  * The APK is checked against the size and SHA-256 GitHub lists for it, and Android refuses an
  * update signed with a different key, so a bad download can't replace the app.
  */
 object UpdateChecker {
 
-    data class Release(val version: String, val apkUrl: String, val size: Long, val sha256: String?, val pageUrl: String)
+    data class Release(val version: String, val apkUrl: String, val size: Long, val sha256: String?, val pageUrl: String, val publishedAt: Long = 0L)
 
     sealed interface State {
         data object Idle : State
@@ -72,13 +82,24 @@ object UpdateChecker {
     private const val KEY_CHANNEL = "channel"
     private const val KEY_NOTIFIED = "notified_version"
     private const val KEY_CAR_NOTIFIED = "car_notified_version"
+    private const val KEY_SILENT = "silent"
+    /** The version installing without a prompt, so the new one can say it updated. */
+    private const val KEY_SILENT_VERSION = "silent_version"
+    /** A version Android wanted confirmed: it isn't tried quietly again, the card and notification take over. */
+    private const val KEY_SILENT_REFUSED = "silent_refused"
+    private const val UPDATED_NOTIFICATION_ID = 4101
     /** Lets the car screen settle after plug-in, so the card isn't lost behind the first frames. */
     private const val CAR_DELAY_MS = 8_000L
     private const val CHANNEL = "updates"
     private const val NOTIFICATION_ID = 4100
     private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+    /** Automatic installs wait this long after a release goes up, so a bad one can be pulled first. */
+    internal const val SILENT_HOLD_MS = 3 * DAY_MS
     private const val LATEST = "https://api.github.com/repos/twinksoftware/gearslip/releases/latest"
     /** Newest first, pre-releases included. Ten covers any run of betas between two releases. */
+    /** Where GitHub serves a release's files from, lowercased. */
+    private const val RELEASES_PATH = "/twinksoftware/gearslip/releases/download/"
     private const val ALL = "https://api.github.com/repos/twinksoftware/gearslip/releases?per_page=10"
 
     /** Set when the driver tapped Install but first had to allow installs from Gearslip. */
@@ -95,6 +116,20 @@ object UpdateChecker {
     fun setAutoCheckEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO, on).apply()
         if (!on) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    /**
+     * Whether a Stable update installs by itself on Wi-Fi with no car connected. Off unless the
+     * driver turns it on: an app that replaces itself unasked was the first worry people raised
+     * about Gearslip's security, so by default an update waits for a tap.
+     */
+    fun silentEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SILENT, false)
+
+    /** Whether the driver has picked how updates work, here or in Settings, rather than kept the default. */
+    fun modeChosen(context: Context): Boolean = prefs(context).contains(KEY_AUTO)
+
+    fun setSilentEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SILENT, on).apply()
     }
 
     /** Which releases count as updates. Each channel also takes everything the one before it does. */
@@ -130,10 +165,27 @@ object UpdateChecker {
             install(context)
             return
         }
+        // Opened for a car (plugged in, or wireless found it): installing now would close Gearslip
+        // just as it connects.
+        val forCar = (context as? Activity)?.intent?.action in
+            setOf(UsbManager.ACTION_USB_ACCESSORY_ATTACHED, WirelessAuto.ACTION_CAR_NEARBY)
+        if (current is State.Ready) {
+            if (!forCar) installQuietly(context.applicationContext, current.release)
+            return
+        }
         if (current != State.Idle) return
         // A release found earlier still shows after Android closed the app.
         savedRelease(context)?.let { flow.value = State.Available(it) }
-        if (dueForCheck(context)) check(context)
+        val app = context.applicationContext
+        if (dueForCheck(context)) {
+            flow.value = State.Checking
+            Thread({
+                flow.value = checkNow(app)
+                (flow.value as? State.Available)?.let { if (!forCar) installQuietly(app, it.release) }
+            }, "gearslip-update").start()
+        } else if (!forCar) {
+            savedRelease(app)?.let { installQuietly(app, it) }
+        }
     }
 
     /**
@@ -150,6 +202,7 @@ object UpdateChecker {
                 flow.value = checkNow(app)
             }
             val release = foundRelease(app) ?: return@Thread
+            if (installQuietly(app, release)) return@Thread
             if (prefs(app).getString(KEY_NOTIFIED, null) == release.version) return@Thread
             if (notify(app, release)) prefs(app).edit().putString(KEY_NOTIFIED, release.version).apply()
         }, "gearslip-update").start()
@@ -250,8 +303,36 @@ object UpdateChecker {
         },
     )
 
-    /** Downloads [release], then opens the installer once the file checks out. */
-    fun download(context: Context, release: Release) {
+    /**
+     * Downloads and installs [release] without asking, when everything allows it: Stable, the
+     * switch on, Wi-Fi, no car, Android already letting Gearslip install, and the release at least
+     * three days old. Returns false when it
+     * didn't start, so the caller tells the driver the usual way.
+     */
+    private fun installQuietly(app: Context, release: Release): Boolean {
+        val ok = !BuildConfig.DEBUG && autoCheckEnabled(app) && silentEnabled(app) &&
+            channel(app) == Channel.STABLE && !carConnected && onWifi(app) &&
+            app.packageManager.canRequestPackageInstalls() &&
+            prefs(app).getString(KEY_SILENT_REFUSED, null) != release.version &&
+            release.publishedAt > 0 && System.currentTimeMillis() - release.publishedAt >= SILENT_HOLD_MS
+        if (!ok) return false
+        GearslipLog.i("update: installing ${release.version} without asking")
+        val current = flow.value
+        if (current is State.Ready && current.release == release) install(app, quiet = true)
+        else download(app, release, quiet = true)
+        return true
+    }
+
+    /** Not metered: Wi-Fi or ethernet, where 34 MB doesn't cost anyone. */
+    private fun onWifi(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** Downloads [release], then installs it once the file checks out. */
+    fun download(context: Context, release: Release, quiet: Boolean = false) {
         if (flow.value is State.Downloading) return
         val app = context.applicationContext
         flow.value = State.Downloading(release, 0f)
@@ -260,6 +341,7 @@ object UpdateChecker {
             val apk = File(dir, "Gearslip-${release.version}.apk")
             flow.value = runCatching {
                 fetchApk(release, apk)
+                checkSigner(app, apk)
                 GearslipLog.i("update: downloaded ${release.version}")
                 State.Ready(release, apk)
             }.getOrElse {
@@ -267,21 +349,23 @@ object UpdateChecker {
                 GearslipLog.w("update: download failed: ${it.message}")
                 State.Failed(it.message ?: "The download failed. Try again.", release)
             }
-            if (flow.value is State.Ready) install(app)
+            if (flow.value is State.Ready) install(app, quiet)
         }, "gearslip-update").start()
     }
 
     /**
      * Hands the downloaded APK to Android's installer. The first time, Android wants the driver to
      * allow installs from Gearslip; that opens its settings page, and the install carries on when
-     * they come back.
+     * they come back. A [quiet] install never opens anything: if Android wants a confirmation, it
+     * falls back to the card and the notification.
      */
-    fun install(context: Context) {
+    fun install(context: Context, quiet: Boolean = false) {
         val ready = flow.value as? State.Ready ?: return
         // Installing closes Gearslip, which would drop the car screen mid-drive.
         if (carConnected) return
         val pm = context.packageManager
         if (!pm.canRequestPackageInstalls()) {
+            if (quiet) return
             installWhenAllowed = true
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
@@ -289,13 +373,110 @@ object UpdateChecker {
             )
             return
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.logshare", ready.apk)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        val app = context.applicationContext
+        Thread({
+            runCatching { commit(app, ready, quiet) }.onFailure {
+                GearslipLog.w("update: install failed to start: ${it.message}")
+                if (!quiet) flow.value = State.Failed("Android couldn't start the install. Try again.", ready.release)
+            }
+        }, "gearslip-update").start()
     }
+
+    /**
+     * Writes the APK into an install session. Android skips its prompt when Gearslip installed the
+     * version being replaced; otherwise [onInstallStatus] gets a screen to show for the driver.
+     */
+    private fun commit(app: Context, ready: State.Ready, quiet: Boolean) {
+        val installer = app.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(app.packageName)
+            setSize(ready.apk.length())
+            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            session.openWrite("gearslip.apk", 0, ready.apk.length()).use { out ->
+                ready.apk.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            if (quiet) prefs(app).edit().putString(KEY_SILENT_VERSION, ready.release.version).commit()
+            val status = Intent(app, UpdateReceiver::class.java)
+                .setAction(UpdateReceiver.ACTION_STATUS)
+                .putExtra(EXTRA_QUIET, quiet)
+                .putExtra(EXTRA_VERSION, ready.release.version)
+            // Mutable: the installer adds the outcome to it.
+            val pending = PendingIntent.getBroadcast(app, id, status, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            session.commit(pending.intentSender)
+        }
+        GearslipLog.i("update: handed ${ready.release.version} to Android's installer")
+    }
+
+    /** What the installer said about a session; on success Gearslip is replaced and this never runs. */
+    internal fun onInstallStatus(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val quiet = intent.getBooleanExtra(EXTRA_QUIET, false)
+        val version = intent.getStringExtra(EXTRA_VERSION)
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                if (quiet) {
+                    // Android wants a tap, maybe because a browser installed this version. Don't
+                    // pop a screen up unasked: drop it, and the card and notification take over.
+                    GearslipLog.i("update: Android wants $version confirmed; leaving it to the driver")
+                    val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+                    if (session >= 0) runCatching { app.packageManager.packageInstaller.abandonSession(session) }
+                    prefs(app).edit().putString(KEY_SILENT_REFUSED, version).remove(KEY_SILENT_VERSION).apply()
+                    val release = foundRelease(app) ?: return
+                    if (prefs(app).getString(KEY_NOTIFIED, null) != release.version && notify(app, release)) {
+                        prefs(app).edit().putString(KEY_NOTIFIED, release.version).apply()
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                    runCatching { app.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> GearslipLog.i("update: $version installed")
+            else -> {
+                val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                GearslipLog.w("update: install of $version failed ($status, $message)")
+                prefs(app).edit().remove(KEY_SILENT_VERSION).apply()
+                if (quiet) prefs(app).edit().putString(KEY_SILENT_REFUSED, version).apply()
+                else if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    flow.value = State.Failed("Android didn't install it. Try again.", foundRelease(app))
+                }
+            }
+        }
+    }
+
+    /** The new version's first breath after updating itself: say so, since nobody was asked. */
+    internal fun onReplaced(context: Context) {
+        val app = context.applicationContext
+        val version = prefs(app).getString(KEY_SILENT_VERSION, null) ?: return
+        prefs(app).edit().remove(KEY_SILENT_VERSION).apply()
+        if (version != BuildConfig.VERSION_NAME) return
+        GearslipLog.i("update: now on $version, installed without asking")
+        if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        app.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = PendingIntent.getActivity(
+            app, UPDATED_NOTIFICATION_ID,
+            Intent(app, GearslipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(app.getString(R.string.update_installed_title, version))
+            .setContentText(app.getString(R.string.update_installed_text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify(UPDATED_NOTIFICATION_ID, notification) }
+    }
+
+    private const val EXTRA_QUIET = "quiet"
+    private const val EXTRA_VERSION = "version"
 
     /** The newest release with an APK that [channel] takes. Drafts never count. */
     private fun fetchNewest(channel: Channel): Release? {
@@ -337,10 +518,21 @@ object UpdateChecker {
             size = apk.optLong("size", -1),
             sha256 = apk.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
             pageUrl = json.optString("html_url"),
+            publishedAt = runCatching { java.time.Instant.parse(json.optString("published_at")).toEpochMilli() }.getOrDefault(0L),
         )
     }
 
+    /**
+     * Only Gearslip's own releases: the address has to be on GitHub, under twinksoftware, over
+     * HTTPS, and GitHub has to say what the file's SHA-256 is, so a damaged or swapped file never
+     * reaches the installer.
+     */
     private fun fetchApk(release: Release, into: File) {
+        val url = runCatching { java.net.URI(release.apkUrl) }.getOrNull()
+        if (url?.scheme != "https" || url.host != "github.com" || !url.path.lowercase().startsWith(RELEASES_PATH)) {
+            error("That update isn't from Gearslip's releases, so it wasn't downloaded.")
+        }
+        if (release.sha256 == null) error("GitHub didn't say what the update should contain. Try again later.")
         val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
@@ -372,11 +564,34 @@ object UpdateChecker {
             }
             if (release.size > 0 && done != release.size) error("The download stopped early. Try again.")
             val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            if (release.sha256 != null && !hex.equals(release.sha256, ignoreCase = true)) {
+            if (!hex.equals(release.sha256, ignoreCase = true)) {
                 error("The download came out damaged. Try again.")
             }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    /**
+     * The update must be signed with the same key as the Gearslip that's installed. Android
+     * refuses a different key anyway, but only after the driver has been through its screens;
+     * this stops it first, with a plain reason.
+     */
+    private fun checkSigner(app: Context, apk: File) {
+        val pm = app.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val candidate = pm.getPackageArchiveInfo(apk.path, flags)?.signingInfo
+            ?: error("The update couldn't be read. Try again.")
+        val mine = pm.getPackageInfo(app.packageName, flags).signingInfo
+            ?: error("Gearslip couldn't read its own signature.")
+        fun keys(info: android.content.pm.SigningInfo) =
+            (if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory)
+                .map { it.toByteArray() }
+        val ours = keys(mine)
+        val theirs = keys(candidate)
+        if (theirs.none { t -> ours.any { it.contentEquals(t) } }) {
+            apk.delete()
+            error("The update isn't signed by Gearslip, so it wasn't installed.")
         }
     }
 
@@ -393,6 +608,7 @@ object UpdateChecker {
             .put("size", release.size)
             .put("sha256", release.sha256 ?: "")
             .put("pageUrl", release.pageUrl)
+            .put("publishedAt", release.publishedAt)
         prefs(context).edit().putString(KEY_FOUND, json.toString()).apply()
     }
 
@@ -405,6 +621,7 @@ object UpdateChecker {
             size = json.optLong("size", -1),
             sha256 = json.optString("sha256").ifBlank { null },
             pageUrl = json.optString("pageUrl"),
+            publishedAt = json.optLong("publishedAt", 0L),
         )
         return release.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) }
     }
@@ -412,12 +629,14 @@ object UpdateChecker {
     /**
      * "0.2.00-alpha" beats "0.1.10-alpha": the numbers before the dash compare one by one. With the
      * same numbers, a plain release beats a beta, and a beta beats an alpha, so "0.3.0" reaches
-     * someone on "0.3.0-beta".
+     * someone on "0.3.0-beta". Anything after a "+" only says which commit a test build came from,
+     * so "0.3.0-beta+4.ba4374e" counts the same as "0.3.0-beta".
      */
     internal fun isNewer(candidate: String, installed: String): Boolean {
-        fun parts(v: String) = v.removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        fun core(v: String) = v.removePrefix("v").substringBefore('+')
+        fun parts(v: String) = core(v).substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         fun stage(v: String): Int {
-            val tag = v.substringAfter('-', "").lowercase()
+            val tag = core(v).substringAfter('-', "").lowercase()
             return when {
                 tag.isEmpty() -> 3
                 "beta" in tag -> 2

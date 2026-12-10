@@ -10,6 +10,11 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import app.seb3thehacker.gearslip.car.theme.GsIconBox
+import app.seb3thehacker.gearslip.car.theme.GsTone
+import app.seb3thehacker.gearslip.car.theme.gsColors
 import androidx.compose.runtime.LaunchedEffect
 import app.seb3thehacker.gearslip.car.theme.GsIconButton
 import android.webkit.WebResourceError
@@ -33,14 +38,33 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import app.seb3thehacker.gearslip.GearslipLog
 import org.json.JSONObject
+import android.graphics.Bitmap
+import androidx.car.app.CarToast
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import app.seb3thehacker.gearslip.browser.BrowserSettings
+import app.seb3thehacker.gearslip.browser.SiteIcons
+import app.seb3thehacker.gearslip.browser.adblock.AdBlockManager
+import app.seb3thehacker.gearslip.browser.adblock.CosmeticFilterBridge
+import app.seb3thehacker.gearslip.browser.adblock.YouTubeAdBlock
+import java.util.concurrent.atomic.AtomicReference
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.layout.fillMaxWidth
+import app.seb3thehacker.gearslip.car.theme.GsButton
 
 /**
- * A browser inside the car UI. [content] is a URL, or raw HTML when it does not look like one.
- * The bottom bar's Back walks the page history first and only leaves the app at the start.
+ * A browser inside the car UI. [content] is a URL, or raw HTML when it does not look like one;
+ * blank opens [BrowserStartPage], the search bar and bookmark tiles. The bottom bar's Back walks
+ * the page history first, then returns to the start page, and only then leaves the app.
+ *
+ * Every request a page makes passes [AdBlockManager] first, and [CosmeticFilterBridge] hides the
+ * ad slots that are left (issue #85). Both are switched from the phone's browser settings.
  *
  * A page's own text inputs can't call up the phone's IME: the car UI lives in a Presentation on
  * a virtual display, and the platform's soft keyboard has nowhere sensible to appear there (see
@@ -67,6 +91,37 @@ fun WebApp(content: String) {
     var canGoForward by remember { mutableStateOf(false) }
     // The address being typed, or null while the header shows the page title.
     var address by remember { mutableStateOf<String?>(null) }
+    // An address being typed to save as a bookmark, from the start page's Add tile.
+    var newBookmark by remember { mutableStateOf<String?>(null) }
+    // The start page covers the WebView until something is opened.
+    // Coming back to the browser in the same drive picks up the page that was open.
+    var atStart by remember { mutableStateOf(content.isBlank() && BrowserMemory.lastUrl == null) }
+    var pageUrl by remember { mutableStateOf<String?>(null) }
+    val bookmarks by BrowserSettings.bookmarks.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        AdBlockManager.ensureInitialized(context)
+        AdBlockManager.refreshIfDue(context)
+    }
+    val open: (String) -> Unit = { url ->
+        atStart = false
+        web?.loadUrl(url)
+    }
+    val goHome: () -> Unit = {
+        if (content.isBlank()) {
+            BrowserMemory.lastUrl = null
+            atStart = true
+            pageTitle = ""
+        } else {
+            web?.let { view -> loadContent(view, content) }
+        }
+    }
+
+    // Remembers the page for next time the browser opens, until Home goes back to the start page.
+    LaunchedEffect(pageUrl, atStart) {
+        val url = pageUrl
+        if (content.isBlank() && !atStart && url != null && url.startsWith("http")) BrowserMemory.lastUrl = url
+    }
 
     // Leaving the browser ends full screen, whoever started it.
     DisposableEffect(Unit) { onDispose { CarFullscreen.exit() } }
@@ -78,14 +133,17 @@ fun WebApp(content: String) {
         }
     }
 
-    DisposableEffect(web) {
+    DisposableEffect(web, atStart) {
         navigator.backInterceptor = {
             val view = web
             if (CarFullscreen.active) {
                 CarFullscreen.exit()
                 true
-            } else if (view != null && view.canGoBack()) {
+            } else if (!atStart && view != null && view.canGoBack()) {
                 view.goBack()
+                true
+            } else if (!atStart && content.isBlank()) {
+                goHome()
                 true
             } else {
                 false
@@ -96,38 +154,87 @@ fun WebApp(content: String) {
 
     Column(Modifier.fillMaxSize()) {
         // Back steps through the page's history first (the interceptor above), then leaves.
-        if (!fullscreen) {
-            ScreenHeader(pageTitle.ifEmpty { stringResource(R.string.app_browser) }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                GsIconButton(androidx.compose.material.icons.Icons.Filled.Search, stringResource(R.string.web_search), {
+        // While the car keyboard is up for an address or a search, the header is where the
+        // typing shows, fullscreen or not: the keyboard draws no field of its own, so the words
+        // were invisible until Enter loaded the search.
+        val typing = address ?: newBookmark
+        if (!fullscreen || typing != null) {
+            val heading = when {
+                // The end of what's typed, where the next letter goes, not the start.
+                typing != null -> typing.ifEmpty { stringResource(R.string.web_search) }
+                    .let { if (it.length > 40) "…" + it.takeLast(39) else it } + "|"
+                else -> pageTitle.takeUnless { atStart }.orEmpty().ifEmpty { stringResource(R.string.app_browser) }
+            }
+            ScreenHeader(heading, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val url = pageUrl
+                if (!atStart && url != null && url.startsWith("http")) {
+                    val saved = remember(bookmarks, url) { BrowserSettings.isBookmarked(url) }
+                    GsIconBox(
+                        {
+                            if (saved) BrowserSettings.removeBookmark(url) else BrowserSettings.addBookmark(pageTitle, url)
+                            CarToasts.show(BrowserSettings, context.getString(if (saved) R.string.web_bookmark_removed else R.string.web_bookmark_added), CarToast.LENGTH_SHORT)
+                        },
+                        Modifier.size(48.dp),
+                        gsColors(if (saved) GsTone.Tonal else GsTone.Neutral),
+                        latched = saved,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Filled.Star,
+                            stringResource(if (saved) R.string.web_remove_this_bookmark else R.string.web_bookmark_this),
+                            Modifier.size(24.dp),
+                            tint = if (saved) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+                // The start page has its own search bar: one is enough.
+                if (!atStart) GsIconButton(androidx.compose.material.icons.Icons.Filled.Search, stringResource(R.string.web_search), {
                     fieldText = null
                     address = ""
                 })
-                if (canGoForward) {
+                if (canGoForward && !atStart) {
                     GsIconButton(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.web_forward), { web?.goForward() })
                 }
-                GsIconButton(androidx.compose.material.icons.Icons.Filled.Refresh, stringResource(R.string.web_reload), { web?.reload() })
-                GsIconButton(androidx.compose.material.icons.Icons.Filled.Home, stringResource(R.string.web_start_page), {
-                    web?.let { view -> loadContent(view, content) }
-                })
-                GsIconButton(MediaIcons.Fullscreen, stringResource(R.string.web_fullscreen), CarFullscreen::enter)
+                if (!atStart) {
+                    GsIconButton(androidx.compose.material.icons.Icons.Filled.Refresh, stringResource(R.string.web_reload), { web?.reload() })
+                    GsIconButton(androidx.compose.material.icons.Icons.Filled.Home, stringResource(R.string.web_start_page), goHome)
+                    GsIconButton(MediaIcons.Fullscreen, stringResource(R.string.web_fullscreen), CarFullscreen::enter)
+                }
             }
         }
+        if (!fullscreen && !atStart) PlainHttpBanner(pageUrl)
         Box(Modifier.weight(1f).fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // The page a request belongs to, for telling first-party requests from
+                    // third-party ones: shouldInterceptRequest runs off the UI thread, where a
+                    // WebView's own url can't be read.
+                    val documentUrl = AtomicReference<String?>(null)
+                    CosmeticFilterBridge.attach(this)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
-                    webViewClient = LoggingClient(ring) { view ->
+                    // A video starts when the page asks, as in a normal browser. Left at Android's
+                    // default, YouTube's player waits for a second tap before it will play.
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    // Draws the page before it's on screen, so the first frame is ready sooner.
+                    settings.offscreenPreRaster = true
+                    webViewClient = LoggingClient(ring, documentUrl, onStarted = { pageUrl = it }) { view ->
                         canGoForward = view.canGoForward()
+                        pageUrl = view.url
                         pageTitle = view.title.orEmpty().takeUnless { it.startsWith("http") || it == "about:blank" }.orEmpty()
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             pageTitle = title.orEmpty().takeUnless { it.startsWith("http") || it == "about:blank" }.orEmpty()
+                        }
+
+                        // Kept for the start page's tiles, so a bookmark shows its own icon.
+                        override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                            val host = view?.url?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
+                            if (icon != null && host != null) SiteIcons.save(view.context, host, icon)
                         }
 
                         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -146,7 +253,8 @@ fun WebApp(content: String) {
                         FieldFocusBridge(onFocus = { fieldText = it }, onBlur = { fieldText = null }),
                         "GearslipField",
                     )
-                    loadContent(this, content)
+                    if (content.isNotBlank()) loadContent(this, content)
+                    else BrowserMemory.lastUrl?.let { loadUrl(it) }
                     web = this
                 }
             },
@@ -154,6 +262,19 @@ fun WebApp(content: String) {
             update = { it.settings.isAlgorithmicDarkeningAllowed = darkOutside },
             onRelease = { it.destroy() },
         )
+        if (atStart) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                BrowserStartPage(
+                    onOpen = open,
+                    onSearch = {
+                        fieldText = null
+                        address = ""
+                    },
+                    onAdd = { newBookmark = "https://" },
+                    typing = address,
+                )
+            }
+        }
         pageFullscreen?.let { (view, _) ->
             androidx.compose.runtime.key(view) {
                 AndroidView(
@@ -175,10 +296,30 @@ fun WebApp(content: String) {
                 text = typed,
                 onTextChange = { address = it },
                 onSubmit = {
-                    web?.loadUrl(addressToUrl(typed))
+                    open(BrowserSettings.addressToUrl(typed))
                     address = null
                 },
                 onDismiss = { address = null },
+            )
+        }
+        newBookmark?.let { typed ->
+            CarKeyboard(
+                text = typed,
+                onTextChange = { newBookmark = it },
+                onSubmit = {
+                    // Only an address: words typed here would otherwise save a search as a bookmark.
+                    val text = typed.trim()
+                    val url = when {
+                        text.startsWith("http://") || text.startsWith("https://") -> text
+                        ' ' !in text && '.' in text -> "https://$text"
+                        else -> null
+                    }
+                    if (url != null && BrowserSettings.addBookmark("", url)) {
+                        CarToasts.show(BrowserSettings, context.getString(R.string.web_bookmark_added), CarToast.LENGTH_SHORT)
+                    }
+                    newBookmark = null
+                },
+                onDismiss = { newBookmark = null },
             )
         }
         fieldText?.let { text ->
@@ -198,6 +339,47 @@ fun WebApp(content: String) {
     }
 }
 
+/** Sites whose warning was hidden since Gearslip started, so it doesn't return on every page of them. */
+private val hiddenForNow = mutableStateOf(emptySet<String>())
+
+/**
+ * A strip under the header while the page came over plain http, which Gearslip opens so a home
+ * server like Jellyfin works on its local address (issue #121). Close hides it for that site until
+ * Gearslip next starts; the other button stops it for that site for good.
+ */
+@Composable
+private fun PlainHttpBanner(url: String?) {
+    val site = BrowserSettings.plainHttpSite(url) ?: return
+    val ok by BrowserSettings.plainHttpOk.collectAsState()
+    var hidden by hiddenForNow
+    if (site in ok || site in hidden) return
+    // The same yellow as the debug build's header, which reads as "careful" in both themes.
+    val ink = app.seb3thehacker.gearslip.ui.OnDebugYellow
+    val buttons = app.seb3thehacker.gearslip.car.theme.GsColors(ink.copy(alpha = 0.12f), ink)
+    androidx.compose.material3.Surface(
+        color = app.seb3thehacker.gearslip.ui.DebugYellow,
+        contentColor = ink,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Warning, null, Modifier.size(24.dp))
+            androidx.compose.material3.Text(
+                stringResource(R.string.web_plain_http),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            GsButton({ BrowserSettings.stopPlainHttpWarning(site) }, colors = buttons) {
+                androidx.compose.material3.Text(stringResource(R.string.web_plain_http_stop))
+            }
+            GsIconButton(androidx.compose.material.icons.Icons.Filled.Close, stringResource(R.string.web_plain_http_hide), { hidden = hidden + site }, colors = buttons)
+        }
+    }
+}
+
 /** The start page: a web address, or a page of HTML Gearslip made itself. */
 private fun loadContent(view: WebView, content: String) {
     if (content.startsWith("http://") || content.startsWith("https://")) {
@@ -207,19 +389,30 @@ private fun loadContent(view: WebView, content: String) {
     }
 }
 
-/** Something that looks like an address opens as one; anything else is searched for. */
-private fun addressToUrl(typed: String): String {
-    val text = typed.trim()
-    return when {
-        text.startsWith("http://") || text.startsWith("https://") -> text
-        ' ' !in text && '.' in text -> "https://$text"
-        else -> "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(text, "UTF-8")
-    }
-}
+private class LoggingClient(
+    private val ring: String,
+    private val documentUrl: AtomicReference<String?>,
+    private val onStarted: (String?) -> Unit,
+    private val onLoaded: (WebView) -> Unit,
+) : WebViewClient() {
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+        request?.let { AdBlockManager.response(it, documentUrl.get()) }
 
-private class LoggingClient(private val ring: String, private val onLoaded: (WebView) -> Unit) : WebViewClient() {
+    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        documentUrl.set(url)
+        onStarted(url)
+        // Without document-start scripts, inject as early as this WebView allows.
+        if (CosmeticFilterBridge.needsPageStartFallback) {
+            view?.evaluateJavascript(CosmeticFilterBridge.INJECTION_JS, null)
+            view?.evaluateJavascript(YouTubeAdBlock.INJECTION_JS, null)
+        }
+    }
+
     override fun onPageFinished(view: WebView?, url: String?) {
-        GearslipLog.i("car web page loaded: $url")
+        documentUrl.set(url)
+        // Only the host: logs get shared in bug reports, and a page's address can carry tokens.
+        GearslipLog.i("car web page loaded: ${url?.let { android.net.Uri.parse(it).host }}")
+        AdBlockManager.logPageCost(url)
         view?.let(onLoaded)
         view?.evaluateJavascript(FOCUS_TRACKING_JS, null)
         view?.evaluateJavascript(focusRingJs(ring), null)
@@ -229,13 +422,13 @@ private class LoggingClient(private val ring: String, private val onLoaded: (Web
     // INTERNET permission, no network) looks like a successful one.
     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
         if (request?.isForMainFrame == true) {
-            GearslipLog.e("car web page FAILED: ${request.url} - ${error?.errorCode} ${error?.description}")
+            GearslipLog.e("car web page FAILED: ${request.url.host} - ${error?.errorCode} ${error?.description}")
         }
     }
 
     override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
         if (request?.isForMainFrame == true) {
-            GearslipLog.w("car web page HTTP ${response?.statusCode} for ${request.url}")
+            GearslipLog.w("car web page HTTP ${response?.statusCode} for ${request.url.host}")
         }
     }
 }
@@ -324,3 +517,11 @@ private const val FOCUS_TRACKING_JS = """
         });
     })();
 """
+
+/**
+ * The page the browser last showed, kept while Gearslip runs. Leaving the browser for the map and
+ * coming back used to start over at the start page, as if its one tab had been closed.
+ */
+internal object BrowserMemory {
+    @Volatile var lastUrl: String? = null
+}

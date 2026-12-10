@@ -18,6 +18,8 @@ import android.view.Surface
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.HandshakeInfo
+import androidx.car.app.SessionInfo
+import androidx.car.app.SessionInfoIntentEncoder
 import androidx.car.app.IAppHost
 import androidx.car.app.IAppManager
 import androidx.car.app.ICarApp
@@ -56,8 +58,12 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Every binder callback lands on a binder thread and is hopped to the main thread, because
  * the state here feeds Compose.
+ *
+ * With a cluster [session], this is the same app's second session, for the car's instrument
+ * cluster: a bind of its own, which the app answers with a session of its own. It leans on the
+ * main session for location, so it holds none itself.
  */
-class CarAppConnection(private val context: Context) {
+class CarAppConnection(private val context: Context, private val session: SessionInfo? = null) {
 
     enum class Phase { IDLE, BINDING, HANDSHAKE, RUNNING, REJECTED, FAILED }
 
@@ -94,6 +100,9 @@ class CarAppConnection(private val context: Context) {
 
     /** Last visible and stable areas the UI reported, kept for the next surface. */
     private var areas: Pair<Rect, Rect>? = null
+
+    /** The areas last sent, and to which callback, so the same ones aren't sent again. */
+    private var sentAreas: Triple<Any, Rect, Rect>? = null
     private var lent: Lent? = null
 
     private var binding: ServiceConnection? = null
@@ -126,6 +135,7 @@ class CarAppConnection(private val context: Context) {
         update { Status(phase = Phase.BINDING, app = app.label) }
 
         val intent = Intent(CarAppService.SERVICE_INTERFACE).setComponent(app.component)
+        session?.let { SessionInfoIntentEncoder.encode(it, intent) }
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 main.post { onBound(service) }
@@ -179,7 +189,7 @@ class CarAppConnection(private val context: Context) {
         // BIND_INCLUDE_CAPABILITIES only lends the location capability Gearslip holds at bind
         // time, so the keep-alive has to be running first - a nav app that starts its own
         // location service before then is refused, and MapQuest crashes on that.
-        if (holdsLocation) {
+        if (holdsLocation || session != null) {
             bind()
         } else {
             holdsLocation = true
@@ -444,11 +454,18 @@ class CarAppConnection(private val context: Context) {
                 return@call
             }
             GearslipLog.i("host: template = ${template.javaClass.simpleName}")
+            // The app's ScreenManager lists every screen on its stack; one or none is its first.
+            _atRoot.value = ((value as? TemplateWrapper)?.templateInfosForScreenStack?.size ?: 1) <= 1
             _template.value = template
             update { it.copy(template = template.javaClass.simpleName) }
             autoRoute.onTemplate(template)
         }) { manager.getTemplate(it) }
     }
+
+    private val _atRoot = MutableStateFlow(true)
+
+    /** True while the app shows its first screen, where its own back would only close it. */
+    val atRoot: StateFlow<Boolean> = _atRoot
 
     private val _panMode = MutableStateFlow(false)
 
@@ -577,7 +594,7 @@ class CarAppConnection(private val context: Context) {
         // reports again when they change; until then the whole surface is fair game.
         val whole = Rect(0, 0, surface.width, surface.height)
         val last = areas?.takeIf { (visible, stable) -> whole.contains(visible) && whole.contains(stable) }
-        reportAreas(last?.first ?: whole, last?.second ?: whole)
+        reportAreas(last?.first ?: whole, last?.second ?: whole, force = true)
 
         GearslipLog.i(
             "host: lent the app a ${surface.width}x${surface.height} @${surface.dpi}dpi surface"
@@ -597,9 +614,14 @@ class CarAppConnection(private val context: Context) {
     }
 
     /** Tells the app which part of its surface the driver can actually see. */
-    fun reportAreas(visible: Rect, stable: Rect) {
+    fun reportAreas(visible: Rect, stable: Rect, force: Boolean = false) {
         areas = visible to stable
         val callback = surfaceCallback ?: return
+        // Each new template re-measures the screen, about once a second while a map app navigates.
+        // The same areas sent again can make the app re-fit and redraw its map, so only a change goes.
+        val sending = Triple(callback, Rect(visible), Rect(stable))
+        if (!force && sending == sentAreas) return
+        sentAreas = sending
         GearslipLog.i("host: areas for $appPackage: visible=${visible.toShortString()} stable=${stable.toShortString()}")
         runCatching { callback.onStableAreaChanged(stable, noop("onStableAreaChanged")) }
         runCatching { callback.onVisibleAreaChanged(visible, noop("onVisibleAreaChanged")) }
@@ -702,7 +724,13 @@ class CarAppConnection(private val context: Context) {
      * once a reply arrives. The reply's IBinder must be a real IOnDoneCallback: the app
      * dispatches the reply through it.
      */
-    private val hardware = CarHardwareFeed { name -> noop(name).asBinder() }
+    private val hardware = CarHardwareFeed(callback = { name -> noop(name).asBinder() }, mayLocate = ::mayLocate)
+
+    /** Whether the bound app holds the location permission, as it would need for the phone's own GPS. */
+    private fun mayLocate(): Boolean = component?.packageName?.let {
+        context.packageManager.checkPermission(android.Manifest.permission.ACCESS_FINE_LOCATION, it) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    } == true
 
     private val hardwareHost = object : ICarHardwareHost.Stub() {
         override fun getInterfaceVersion(): Int = ICarHardwareHost.VERSION

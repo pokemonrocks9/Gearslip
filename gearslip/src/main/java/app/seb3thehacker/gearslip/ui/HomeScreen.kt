@@ -1,5 +1,7 @@
 package app.seb3thehacker.gearslip.ui
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.res.stringResource
 import app.seb3thehacker.gearslip.R
 import app.seb3thehacker.gearslip.speech.SpeechModels
@@ -57,6 +59,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +76,6 @@ import app.seb3thehacker.gearslip.stats.WorkedPrompt
 
 @Composable
 fun HomeScreen(
-    onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenUsageNotes: () -> Unit,
     onOpenCarPreview: () -> Unit,
@@ -94,7 +97,7 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-            HomeHeader(onOpenSettings)
+            HomeHeader()
             Column(
                 Modifier
                     .weight(1f)
@@ -106,8 +109,10 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     Spacer(Modifier.height(16.dp))
-                    StatusCard(status)
+                    StatusCard(status, onOpenCarGroup)
                     if (live) BluetoothMissingCard()
+                    if (live) BackgroundLocationCard()
+                    BluetoothAddressCard()
                     VoiceDownloadCard()
                     // The first drive that worked asks once to share it, right under the result.
                     val car = workedCar
@@ -115,26 +120,56 @@ fun HomeScreen(
                         Spacer(Modifier.height(16.dp))
                         WorkedCard(car, onSeeWhatsSent = onOpenUsageNotes)
                     }
+                    WhatsNewCard()
                     Spacer(Modifier.height(16.dp))
                     UpdateCard()
+                    // The preview draws the car screen on the phone, so it waits until no car is using it.
+                    if (!live) {
+                        Spacer(Modifier.height(24.dp))
+                        SettingsCard {
+                            SettingsRow(
+                                stringResource(R.string.home_preview_title),
+                                Modifier.clickable(onClick = onOpenCarPreview),
+                                subtitle = stringResource(R.string.home_preview_sub),
+                                icon = Icons.Filled.PlayArrow,
+                                trailing = { Arrow() },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
                     HomeCarSettings(onOpenCarGroup)
+                    Spacer(Modifier.height(24.dp))
+                    HomeAppSettings(onOpenCarGroup)
+                    Spacer(Modifier.height(24.dp))
+                    SettingsSection(
+                        stringResource(R.string.settings_support),
+                        footer = stringResource(R.string.settings_support_footer),
+                    ) { DonateRows() }
+                    Spacer(Modifier.height(24.dp))
+                    // Everything that was behind the gear: Gearslip's own settings, help and logs.
+                    SettingsCard {
+                        SettingsRow(
+                            stringResource(R.string.home_help),
+                            Modifier.clickable(onClick = onOpenHelp),
+                            subtitle = stringResource(R.string.home_help_sub),
+                            icon = Icons.Filled.Info,
+                            trailing = { Arrow() },
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            stringResource(R.string.home_logs),
+                            Modifier.clickable(onClick = onOpenLogs),
+                            subtitle = stringResource(R.string.home_logs_sub),
+                            icon = Icons.AutoMirrored.Filled.List,
+                            trailing = { Arrow() },
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // Sits at the bottom, where a thumb reaches it.
-                Column(Modifier.padding(vertical = 16.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeShortcut(Icons.Filled.Info, stringResource(R.string.home_help), onOpenHelp, Modifier.weight(1f))
-                        // The preview draws the car screen on the phone, so it waits until no car is using it.
-                        if (!live) HomeShortcut(Icons.Filled.PlayArrow, stringResource(R.string.home_preview), onOpenCarPreview, Modifier.weight(1f))
-                        HomeShortcut(Icons.AutoMirrored.Filled.List, stringResource(R.string.home_logs), onOpenLogs, Modifier.weight(1f))
-                    }
-                    if (live) {
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = onDisconnect, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                            Text(stringResource(R.string.home_disconnect))
-                        }
+                if (live) {
+                    Button(onClick = onDisconnect, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp)) {
+                        Text(stringResource(R.string.home_disconnect))
                     }
                 }
             }
@@ -149,11 +184,52 @@ fun HomeScreen(
 
 /** Debug builds wear a yellow header, behind the status bar too, so they're never mistaken for a release install. */
 internal val DebugYellow = Color(0xFFF5C518)
-private val OnDebugYellow = Color(0xFF2A2200)
+internal val OnDebugYellow = Color(0xFF2A2200)
 
-/** The app's name, version and Settings, fixed above Home's scrolling cards. */
+/**
+ * The release notes card on Home. It shows for each new version until the driver hides it; after
+ * that the same link sits in the App section instead.
+ */
+internal object WhatsNew {
+    private const val PREFS = "whats_new"
+    private const val KEY_HIDDEN = "hidden_code"
+
+    private val hiddenFlow = MutableStateFlow<Boolean?>(null)
+
+    fun hidden(context: Context): StateFlow<Boolean?> {
+        if (hiddenFlow.value == null) {
+            hiddenFlow.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_HIDDEN, 0) == BuildConfig.VERSION_CODE
+        }
+        return hiddenFlow
+    }
+
+    fun hide(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HIDDEN, BuildConfig.VERSION_CODE).apply()
+        hiddenFlow.value = true
+    }
+}
+
 @Composable
-private fun HomeHeader(onOpenSettings: () -> Unit) {
+private fun WhatsNewCard() {
+    val context = LocalContext.current
+    val hidden by remember(context) { WhatsNew.hidden(context) }.collectAsStateWithLifecycle()
+    if (hidden != false) return
+    Spacer(Modifier.height(16.dp))
+    SettingsCard {
+        SettingsRow(
+            stringResource(R.string.home_intro_title_version, BuildConfig.VERSION_NAME.substringBefore('+')),
+            Modifier.clickable { GearslipLinks.open(context, GearslipLinks.RELEASE_NOTES) },
+            subtitle = stringResource(R.string.settings_whats_new_sub, BuildConfig.VERSION_NAME.substringBefore('+')),
+            icon = Icons.Filled.Star,
+            trailing = { androidx.compose.material3.TextButton(onClick = { WhatsNew.hide(context) }) { Text(stringResource(R.string.home_intro_hide)) } },
+        )
+    }
+}
+
+/** The app's name and version, fixed above Home's scrolling cards. Settings are rows on Home itself. */
+@Composable
+private fun HomeHeader() {
     val debug = BuildConfig.DEBUG
     val content = if (debug) OnDebugYellow else MaterialTheme.colorScheme.onBackground
     Surface(color = if (debug) DebugYellow else Color.Transparent, contentColor = content) {
@@ -163,11 +239,8 @@ private fun HomeHeader(onOpenSettings: () -> Unit) {
                     "Gearslip",
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
                 )
-                IconButton(onClick = onOpenSettings, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title), modifier = Modifier.size(32.dp))
-                }
             }
             val version = "v${LocalContext.current.appVersionName()}"
             Text(
@@ -175,27 +248,6 @@ private fun HomeHeader(onOpenSettings: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (debug) content else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-/** One of Home's shortcuts at the bottom: an icon over a one-word label, small enough that all fit in a row. */
-@Composable
-private fun HomeShortcut(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 64.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Column(
-            Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }
@@ -211,8 +263,8 @@ private fun BluetoothMissingCard() {
     // Yellow, not the theme's error red: music is missing, but nothing is broken. Material has no
     // warning colour, so these are fixed amber tones for light and dark.
     val dark = gearslipDark()
-    val container = if (dark) Color(0xFF4A3B00) else Color(0xFFFFE08A)
-    val content = if (dark) Color(0xFFFFE08A) else Color(0xFF3A2E00)
+    val container = warningContainer(dark)
+    val content = onWarningContainer(dark)
     Spacer(Modifier.height(16.dp))
     Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,6 +282,60 @@ private fun BluetoothMissingCard() {
                 },
                 modifier = Modifier.padding(top = 4.dp),
             ) { Text(stringResource(R.string.bluetooth_settings)) }
+        }
+    }
+}
+
+/**
+ * Asks for "Allow all the time" location, shown only while a car is connected (issue #99).
+ * Without it, a car that connects with the phone locked leaves the car's map without GPS
+ * until Gearslip is opened. Once granted, the location service starts at once.
+ */
+@Composable
+private fun BackgroundLocationCard() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(app.seb3thehacker.gearslip.host.LocationKeepAlive.allowedInBackground(context)) }
+    var dismissed by remember { mutableStateOf(false) }
+    if (allowed || dismissed) return
+    fun recheck() {
+        allowed = app.seb3thehacker.gearslip.host.LocationKeepAlive.allowedInBackground(context)
+        if (allowed) app.seb3thehacker.gearslip.host.LocationKeepAlive.retry(context)
+    }
+    // On Android 11 and later this opens the app's location settings, where "Allow all the time" is.
+    val askBackground = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { recheck() }
+    // Android only offers all the time once the ordinary location permission is granted.
+    val askForeground = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result[android.Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            askBackground.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+    }
+    val dark = gearslipDark()
+    val container = warningContainer(dark)
+    val content = onWarningContainer(dark)
+    Spacer(Modifier.height(16.dp))
+    Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_location_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.home_location_body), style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container),
+                    onClick = {
+                        val fine = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (fine) askBackground.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        else askForeground.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    },
+                ) { Text(stringResource(R.string.home_location_allow)) }
+                androidx.compose.material3.TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = content),
+                    onClick = { dismissed = true },
+                ) { Text(stringResource(R.string.home_location_not_now)) }
+            }
         }
     }
 }
@@ -256,7 +362,7 @@ private fun Arrow() = Icon(
 )
 
 @Composable
-private fun StatusCard(status: SessionStatus.Snapshot) {
+private fun StatusCard(status: SessionStatus.Snapshot, onOpenCarGroup: (CarGroup) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when (status.phase) {
         SessionStatus.Phase.PROJECTING -> scheme.primaryContainer to scheme.onPrimaryContainer
@@ -322,14 +428,27 @@ private fun StatusCard(status: SessionStatus.Snapshot) {
         // GrapheneOS keeps its USB-C port setting under Security & privacy.
         if (noCar && grapheneOs) {
             Spacer(Modifier.height(12.dp))
-            Button(onClick = {
-                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-            }) { Text(stringResource(R.string.status_open_settings)) }
+            // Full width and the same height as the connect buttons under it, so the card's buttons line up.
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text(stringResource(R.string.status_open_settings), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        }
+        // A car that wouldn't connect may have turned the certificate down; it's set up under Connection.
+        if (status.phase == SessionStatus.Phase.FAILED || status.stuckOn != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.status_cert_hint), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { onOpenCarGroup(CarGroup.CONNECTION) },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text(stringResource(R.string.status_cert_button), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
         }
         // The other way in: wireless, right under the cable's instructions.
         if (!live) {
             Spacer(Modifier.height(20.dp))
             WirelessButton()
+            CableButton()
         }
       }
     }

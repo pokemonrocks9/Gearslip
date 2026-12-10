@@ -4,7 +4,14 @@
 
     <!-- The projected WebView loads real pages; without this every load fails silently. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      Shizuku's library adds moe.shizuku.manager.permission.API_V23. Keep it: newer Shizuku never
+      grants it, but its server only hands its binder to apps whose manifest asks for it, so
+      without it Gearslip sees Shizuku as stopped while it runs.
+    -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets an update Gearslip installed itself skip Android's prompt. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!--
       Phone mirroring. Android refuses to hand over a MediaProjection unless a foreground
@@ -19,6 +26,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!--
+        Lets LocationKeepAlive start with the phone locked, when a car connects by itself. Only
+        asked for from Home while a car is connected, and only used while one is (issue #99).
+    -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Keeps a wireless start going with the phone locked; see WirelessKeepAlive. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
@@ -64,7 +76,8 @@
 
     <!--
         Phone calls on the car screen. READ_PHONE_STATE and READ_CALL_LOG together are what a
-        call's own state (ringing, in progress) and the incoming number need; READ_CONTACTS
+        call's own state (ringing, in progress) and the incoming number need, and READ_CALL_LOG
+        also lists recent calls on the car's Phone screen, read on the phone only; READ_CONTACTS
         turns that number into a name; ANSWER_PHONE_CALLS lets the driver pick up from here.
         Declining a call, and the caller ID itself, need Gearslip set as the phone's caller ID
         and spam app too - an on-device consent, not a permission declared here.
@@ -82,12 +95,22 @@
       whether it holds this permission (HostValidator.isValidHost checks it before falling back
       to a signature allow-list containing Android Auto's). It is defined by the car framework
       on Android Automotive, which does not exist on a phone, so nothing else defines it here
-      and Gearslip has to define it to be able to hold it.
+      and Gearslip has to define it to be able to hold it. Signature, so no other app on the
+      phone can hold it too and pass as a trusted host to every templated app.
     -->
     <permission
         android:name="android.car.permission.TEMPLATE_RENDERER"
-        android:protectionLevel="normal" />
+        android:protectionLevel="signature" />
     <uses-permission android:name="android.car.permission.TEMPLATE_RENDERER" />
+
+    <!--
+      A Gearslip app's service requires this, so only an app signed with Gearslip's own key can
+      bind it and read what it shows (docs/BUILDING_APPS.md, "Gearslip apps").
+    -->
+    <permission
+        android:name="app.seb3thehacker.gearslip.permission.BIND_APP"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="app.seb3thehacker.gearslip.permission.BIND_APP" />
 
     <uses-feature android:name="android.hardware.usb.accessory" android:required="true" />
 
@@ -100,6 +123,10 @@
          them away (UsageStats.osName). -->
     <package android:name="app.grapheneos.setupwizard" />
     <package android:name="foundation.e.apps" />
+    <!-- Apps written for Gearslip's own app protocol (docs/BUILDING_APPS.md, "Gearslip apps"). -->
+    <intent>
+        <action android:name="app.seb3thehacker.gearslip.APP" />
+    </intent>
     <intent>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -120,16 +147,32 @@
     <intent>
         <action android:name="android.intent.action.TTS_SERVICE" />
     </intent>
+    <!-- Whether Shizuku is installed, so its setup button shows only for those who have it. -->
+    <package android:name="moe.shizuku.privileged.api" />
 </queries>
 
+<!--
+  Plain http is allowed so the car browser can open a home server on its local address, such as
+  Jellyfin (issue #121). The browser warns on those pages; Gearslip's own requests use https.
+-->
 <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="${appLabel}"
         android:supportsRtl="true"
         android:manageSpaceActivity="app.seb3thehacker.gearslip.ui.ManageSpaceActivity"
         android:theme="@style/Theme.Gearslip">
+
+        <!-- How Shizuku hands Gearslip its binder. Only Shizuku, running as the system, can call it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -156,6 +199,16 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Works with Gearslip badge links open that app's page (WorksWith.isBadgeLink). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="twinksoftware.github.io" />
+                <data android:pathPrefix="/gearslip/works-with" />
             </intent-filter>
 
         </activity>
@@ -186,6 +239,21 @@
           the head unit to Android Auto, without disabling the screen the switch is on.
         -->
         <!-- App info › Storage › Manage space: clears lyrics, voice models and logs one at a time. -->
+        <!-- "Share" a page from any browser to add it to the car browser's start page (issue #85). -->
+        <activity
+            android:name=".browser.ShareToBrowserActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/browser_share_label"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.ManageSpaceActivity"
             android:exported="true"
@@ -211,10 +279,50 @@
                 android:resource="@xml/accessory_filter" />
         </activity-alias>
 
+        <!--
+          Commands from other apps, run as if the driver said them (see AssistantLink). Off until
+          the driver allows it in Settings, and never a phone call. The broadcast is for automation
+          apps such as Tasker; the gearslip:// link is for assistants that open links.
+        -->
+        <receiver
+            android:name=".car.AssistantLinkReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.seb3thehacker.gearslip.action.COMMAND" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".car.AssistantLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gearslip" android:host="command" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="app.seb3thehacker.gearslip.action.COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Dev builds' test message: its Reply and Mark as read actions land here. -->
         <receiver
             android:name=".notify.TestMessageReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".mirror.MirrorService"

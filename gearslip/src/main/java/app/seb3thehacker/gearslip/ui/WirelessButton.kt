@@ -9,6 +9,8 @@ import android.provider.Settings
 import android.bluetooth.BluetoothDevice
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Context
+import android.net.wifi.WifiManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -23,7 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +62,8 @@ internal fun WirelessButton() {
     val context = LocalContext.current
     var devices by remember { mutableStateOf<List<BluetoothDevice>?>(null) }
     var denied by remember { mutableStateOf(false) }
+    var showWifiDialog by remember { mutableStateOf(false) }
+
     fun granted() = WIRELESS_PERMISSIONS.all {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
@@ -83,13 +90,18 @@ internal fun WirelessButton() {
     }
     Button(
         onClick = {
-            denied = false
-            if (granted()) devices = WirelessLink.pairedDevices(context) else ask.launch(WIRELESS_PERMISSIONS)
+            val wifiManager = context.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            if (!wifiManager.isWifiEnabled) {
+                showWifiDialog = true
+            } else {
+                denied = false
+                if (granted()) devices = WirelessLink.pairedDevices(context) else ask.launch(WIRELESS_PERMISSIONS)
+            }
         },
         modifier = Modifier.fillMaxWidth().height(64.dp),
     ) {
-        Box(Modifier.size(28.dp)) { WifiIcon(MaterialTheme.colorScheme.onPrimary) }
-        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Rounded.Wifi, contentDescription = null, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.wireless_connect), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 
@@ -152,6 +164,22 @@ internal fun WirelessButton() {
                 }) { Text(stringResource(R.string.bluetooth_settings)) }
             },
             confirmButton = { TextButton(onClick = { devices = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    // A wireless car hands over its own Wi-Fi network, which the phone can't join with Wi-Fi off.
+    if (showWifiDialog) {
+        AlertDialog(
+            onDismissRequest = { showWifiDialog = false },
+            title = { Text(stringResource(R.string.wireless_wifi_off_title)) },
+            text = { Text(stringResource(R.string.wireless_wifi_off_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showWifiDialog = false
+                    runCatching { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
+                }) { Text(stringResource(R.string.wireless_wifi_turn_on)) }
+            },
+            dismissButton = { TextButton(onClick = { showWifiDialog = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

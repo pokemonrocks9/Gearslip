@@ -9,6 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.foundation.Image
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,9 +39,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.car.app.navigation.model.Maneuver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,8 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.model.PlaceListMapTemplate
-import androidx.car.app.navigation.model.Lane
-import androidx.car.app.navigation.model.LaneDirection
 import androidx.car.app.navigation.model.MapTemplate
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -186,8 +191,38 @@ internal fun BottomCover(height: androidx.compose.ui.unit.Dp, modifier: Modifier
 @Composable
 internal fun Modifier.covers(key: String, edge: CoverEdge): Modifier {
     val cover = LocalChromeCover.current ?: return this
-    DisposableEffect(cover, key) { onDispose { cover.remove(key) } }
-    return onGloballyPositioned { cover.put(key, edge, it.boundsInWindow()) }
+    DisposableEffect(cover, key) { onDispose { cover.remove(key); CardsCover.remove(key) } }
+    return onGloballyPositioned {
+        val bounds = it.boundsInWindow()
+        cover.put(key, edge, bounds)
+        CardsCover.put(key, edge, bounds)
+    }
+}
+
+/**
+ * Where the app's cards sit, kept for the message popup, which is drawn above the app and has no
+ * [ChromeCover] of its own. Only the pieces that hold cards count, not the map's buttons or the
+ * nav bar, so the popup can sit beside the turn card at whatever width it has landed at.
+ */
+internal object CardsCover {
+    private val cards = setOf("nav-cards", "map-pane", "side-panel")
+    private val pieces = androidx.compose.runtime.mutableStateMapOf<String, Pair<CoverEdge, ComposeRect>>()
+
+    fun put(key: String, edge: CoverEdge, bounds: ComposeRect) {
+        if (key !in cards) return
+        val piece = edge to bounds
+        if (pieces[key] != piece) pieces[key] = piece
+    }
+
+    fun remove(key: String) {
+        pieces.remove(key)
+    }
+
+    /** How far the cards reach in from the left edge, in window pixels; 0 with none there. */
+    fun startPx(): Float = pieces.values.filter { it.first == CoverEdge.START }.maxOfOrNull { it.second.right } ?: 0f
+
+    /** The left edge of the cards on the right-hand side, or [width] with none there. */
+    fun endPx(width: Float): Float = pieces.values.filter { it.first == CoverEdge.END }.minOfOrNull { it.second.left } ?: width
 }
 
 // --- navigation ------------------------------------------------------------------------------
@@ -203,8 +238,7 @@ private fun NavigationChrome(template: NavigationTemplate, modifier: Modifier) {
 }
 
 /**
- * Cards down the left, map on the right: the turn on top, the trip along the bottom, the map
- * buttons at the right edge. The whole column counts as covered, so the app centres its map in
+ * The drive's card down the left, map on the right, the map buttons at the right edge. The whole column counts as covered, so the app centres its map in
  * what is left over and the car sits right of the cards rather than under them. Pan mode drops
  * the cards and gives the map the whole width.
  */
@@ -224,13 +258,35 @@ private fun NavigationBars(
         val column = cardColumnWidth(maxWidth)
         val cards = @Composable {
             if (routing != null || estimate != null) {
+                // The turn at the top and the trip in a card of its own at the bottom, with the
+                // map showing between them. The trip is measured first, so the turn card shrinks
+                // (dropping parts, see NavigationCard) rather than run into it on a short screen.
+                // The turn card is as wide as its words need, between two thirds of the usual
+                // width and all of it: a short street name left half of it empty, and the map gets
+                // that back. The trip card keeps one width whatever it says, room for the longest
+                // drive, so it doesn't jump about as the minutes and the roads change.
+                val tripWidth = tripCardWidth().coerceAtMost(column - 24.dp)
                 Column(
-                    Modifier.width(column).fillMaxHeight().covers("nav-cards", cardEdge).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                        .widthIn(max = column)
+                        .fillMaxHeight().covers("nav-cards", cardEdge).padding(12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    // The narrower card lines up with the screen's edge, not out over the map.
+                    horizontalAlignment = if (atEnd) Alignment.End else Alignment.Start,
                 ) {
-                    routing?.let { RoutingCard(it, Modifier.fillMaxWidth()) }
-                    Spacer(Modifier.weight(1f))
-                    estimate?.let { TravelEstimateCard(it, Modifier.fillMaxWidth()) }
+                    if (routing != null) {
+                        NavigationCard(
+                            routing,
+                            Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                                .widthIn(min = column * 2 / 3 - 24.dp, max = column - 24.dp)
+                                .weight(1f, fill = false),
+                        )
+                    }
+                    estimate?.let {
+                        ChromeSurface(Modifier.width(tripWidth).padding(top = if (routing != null) 12.dp else 0.dp), seeThrough = true) {
+                            TripRow(it, Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
         }
@@ -241,6 +297,8 @@ private fun NavigationBars(
                 Modifier.padding(12.dp),
                 mapActionsModifier = Modifier.covers("nav-buttons", buttonEdge),
                 alignment = if (atEnd) Alignment.Start else Alignment.End,
+                // Gearslip's X on the trip card ends the route; the app's own would be a second one.
+                hideStop = estimate != null,
             )
         }
         Row(Modifier.fillMaxSize()) {
@@ -252,76 +310,323 @@ private fun NavigationBars(
 }
 
 /**
- * The manoeuvre, big enough to read at a glance: the arrow and the distance to it, what to do
- * and onto which road, the lanes to be in, and the turn after it along the bottom.
+ * The turn, top to bottom: the manoeuvre big enough to read at a glance, the lanes to be in, and
+ * the turn after it. On a short screen parts drop out whole, the lanes' words first, then the
+ * next turn, then the lanes; the manoeuvre always stays. The trip has its own card (TripRow).
  */
 @Composable
-private fun RoutingCard(info: RoutingInfo, modifier: Modifier = Modifier) {
-    if (info.isLoading) {
-        ChromeSurface(modifier) {
-            Text(stringResource(R.string.nav_finding_route), Modifier.padding(horizontal = 18.dp, vertical = 16.dp), style = ChromeType.title)
+private fun NavigationCard(info: RoutingInfo, modifier: Modifier) {
+    val step = info.currentStep?.takeUnless { info.isLoading }
+    // The card and the next turn's tab under it are one shape: the tab only as wide as its words,
+    // so it reads as part of this turn without widening the card or hiding more of the map.
+    val outline = androidx.compose.runtime.remember { CardOutline() }
+    val fill = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = CARD_SEE_THROUGH)
+    val radius = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
+    Box(
+        modifier
+            .graphicsLayer {
+                shape = TabbedCardShape(outline.body.intValue, outline.tab.intValue, radius)
+                clip = true
+            }
+            .drawBehind { drawRect(fill) }
+            // Takes the touches on it, as the trip card's Surface does: a swipe on the turn card
+            // fell through to the map and panned it (issue #182).
+            .pointerInput(Unit) {},
+    ) {
+        FitColumn(tabId = NEXT_TURN_ID, outline = outline) {
+            if (info.isLoading) {
+                Text(
+                    stringResource(R.string.nav_finding_route),
+                    Modifier.layoutId(0).padding(horizontal = 18.dp, vertical = 16.dp),
+                    style = ChromeType.title,
+                )
+            }
+            if (step != null) {
+                ManeuverHeader(info, step, Modifier.layoutId(0).fillMaxWidth())
+                // Drawn from the lane data whenever there is some, even beside the app's own picture.
+                step.lanes.orEmpty().takeIf { it.isNotEmpty() }?.let {
+                    LaneBand(it, Modifier.layoutId(2).fillMaxWidth())
+                    LaneHintLine(it, Modifier.layoutId(4).fillMaxWidth())
+                }
+                info.nextStep?.let { NextTurn(it, Modifier.layoutId(NEXT_TURN_ID)) }
+            }
         }
-        return
     }
+}
 
-    val step = info.currentStep ?: return
+private const val NEXT_TURN_ID = 3
+
+/** How much of the map's colour the navigation cards cover: the route shows faintly through them. */
+private const val CARD_SEE_THROUGH = 0.88f
+
+/** Where the card ends and how wide the tab under it is, written by [FitColumn] as it lays out. */
+private class CardOutline {
+    val body = androidx.compose.runtime.mutableIntStateOf(0)
+    val tab = androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** A rounded card with a narrower rounded tab hanging from its start edge. */
+private data class TabbedCardShape(val body: Int, val tab: Int, val radius: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val r = androidx.compose.ui.geometry.CornerRadius(radius)
+        val bodyBottom = if (body in 1 until size.height.toInt()) body.toFloat() else size.height
+        val path = androidx.compose.ui.graphics.Path()
+        path.addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, bodyBottom, r))
+        if (tab > 0 && bodyBottom < size.height) {
+            // Square at the top, overlapping the card's rounded corner, so the two join cleanly.
+            path.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    ComposeRect(0f, bodyBottom - radius, tab.toFloat().coerceAtMost(size.width), size.height),
+                    bottomLeft = r,
+                    bottomRight = r,
+                ),
+            )
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+/**
+ * The manoeuvre on the theme's colour, as compact as Android Auto's: the arrow beside the distance
+ * and the road. The arrow already says "turn left", so the road is enough; the app's own words
+ * show only when it names no road. Half the height of the old card, so more of the map shows.
+ */
+@Composable
+private fun ManeuverHeader(info: RoutingInfo, step: Step, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    ChromeSurface(modifier) {
-        Column {
-            Column(
-                Modifier.fillMaxWidth().background(scheme.primaryContainer).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides scheme.onPrimaryContainer,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CarGlyph(step.maneuver?.icon, Modifier.size(64.dp))
-                        Spacer(Modifier.width(14.dp))
-                        val distance = info.currentDistance.display()
-                        if (distance.isNotEmpty()) {
-                            Text(
-                                distance,
-                                style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    val cue = step.cue.text()
-                    if (cue.isNotEmpty()) {
-                        Text(cue, style = ChromeType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(
+        modifier.background(scheme.primaryContainer.copy(alpha = CARD_SEE_THROUGH)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides scheme.onPrimaryContainer,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // As tall as the distance and the road beside it: apps draw thin arrows with room
+                // around them, and at 52 dp Vela's arrowhead was hard to make out.
+                TurnGlyph(step.maneuver, 72.dp)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    val distance = info.currentDistance.display()
+                    if (distance.isNotEmpty()) {
+                        Text(
+                            distance,
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                        )
                     }
                     val road = step.road.text()
-                    // "Turn left onto Queensberry Drive" already says the road; saying it twice is noise.
-                    if (road.isNotEmpty() && !cue.contains(road, ignoreCase = true)) {
+                    val words = road.ifEmpty { step.cue.text() }
+                    if (words.isNotEmpty()) {
                         Text(
-                            road,
-                            style = ChromeType.body,
-                            color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            maxLines = 1,
+                            words,
+                            style = ChromeType.title,
+                            // A road is one line; an app's sentence, with no road to give, may need two.
+                            maxLines = if (road.isNotEmpty()) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (step.lanesImage != null || step.lanes.orEmpty().isNotEmpty()) {
-                        LaneGuidance(step, Modifier.fillMaxWidth().heightIn(max = 56.dp))
-                    }
-                    // Rare, and only where an arrow can't explain the junction: worth the card growing for.
-                    info.junctionImage?.let { JunctionImage(it) }
                 }
             }
-            info.nextStep?.let { next ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.nav_then), style = ChromeType.label, color = scheme.onSurfaceVariant)
-                    Spacer(Modifier.width(10.dp))
-                    CarGlyph(next.maneuver?.icon, Modifier.size(28.dp))
-                    val nextText = next.cue.text().ifEmpty { next.road.text() }
-                    if (nextText.isNotEmpty()) {
-                        Spacer(Modifier.width(10.dp))
-                        Text(nextText, style = ChromeType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            // An app that sends only its own picture of the lanes gets it shown as it is.
+            if (step.lanes.orEmpty().isEmpty()) {
+                step.lanesImage?.let { JunctionImage(it, Modifier.heightIn(max = 56.dp)) }
+            }
+            // Rare, and only where an arrow can't explain the junction: worth the card growing for.
+            info.junctionImage?.let { JunctionImage(it) }
+        }
+    }
+}
+
+/**
+ * The turn after this one, as Android Auto shows it: "Then", its arrow and the road, on one line
+ * when the road fits and wrapping to a second rather than cutting the name short.
+ */
+@Composable
+private fun NextTurn(next: Step, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.nav_then),
+            style = ChromeType.body.copy(fontWeight = FontWeight.Bold),
+            color = scheme.primary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(10.dp))
+        // Smaller than the turn's: it only has to say which way, beside the road's name.
+        TurnGlyph(next.maneuver, 32.dp)
+        val text = next.road.text().ifEmpty { next.cue.text() }
+        if (text.isNotEmpty()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text,
+                style = ChromeType.body.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The turn's arrow, drawn by Gearslip from the kind of turn the app names: a thick stem and a
+ * big head, as Android Auto draws its own. Apps' arrows are often a thin line with a small head
+ * (Vela's), which no size or thickening made easy to read at a glance. Roundabouts and anything
+ * without a plain direction keep the app's own picture.
+ */
+@Composable
+private fun TurnGlyph(maneuver: androidx.car.app.navigation.model.Maneuver?, size: androidx.compose.ui.unit.Dp) {
+    val angle = maneuver?.type?.let(::turnAngle)
+    if (angle == null) {
+        CarGlyph(maneuver?.icon, Modifier.size(size))
+        return
+    }
+    val color = androidx.compose.material3.LocalContentColor.current
+    androidx.compose.foundation.Canvas(Modifier.size(size)) { drawTurnArrow(angle, color) }
+}
+
+/** Where the turn goes, in degrees from straight ahead, right positive; ±180 is a U-turn. Null: no plain direction. */
+internal fun turnAngle(type: Int): Float? {
+    return when (type) {
+        Maneuver.TYPE_STRAIGHT, Maneuver.TYPE_DEPART, Maneuver.TYPE_NAME_CHANGE -> 0f
+        Maneuver.TYPE_KEEP_LEFT, Maneuver.TYPE_TURN_SLIGHT_LEFT, Maneuver.TYPE_ON_RAMP_SLIGHT_LEFT, Maneuver.TYPE_OFF_RAMP_SLIGHT_LEFT,
+        Maneuver.TYPE_FORK_LEFT, Maneuver.TYPE_MERGE_LEFT -> -45f
+        Maneuver.TYPE_KEEP_RIGHT, Maneuver.TYPE_TURN_SLIGHT_RIGHT, Maneuver.TYPE_ON_RAMP_SLIGHT_RIGHT, Maneuver.TYPE_OFF_RAMP_SLIGHT_RIGHT,
+        Maneuver.TYPE_FORK_RIGHT, Maneuver.TYPE_MERGE_RIGHT -> 45f
+        Maneuver.TYPE_TURN_NORMAL_LEFT, Maneuver.TYPE_ON_RAMP_NORMAL_LEFT, Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT -> -90f
+        Maneuver.TYPE_TURN_NORMAL_RIGHT, Maneuver.TYPE_ON_RAMP_NORMAL_RIGHT, Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT -> 90f
+        Maneuver.TYPE_TURN_SHARP_LEFT, Maneuver.TYPE_ON_RAMP_SHARP_LEFT -> -135f
+        Maneuver.TYPE_TURN_SHARP_RIGHT, Maneuver.TYPE_ON_RAMP_SHARP_RIGHT -> 135f
+        Maneuver.TYPE_U_TURN_LEFT, Maneuver.TYPE_ON_RAMP_U_TURN_LEFT -> -180f
+        Maneuver.TYPE_U_TURN_RIGHT, Maneuver.TYPE_ON_RAMP_U_TURN_RIGHT -> 180f
+        else -> null
+    }
+}
+
+/**
+ * The arrow in a unit space with the stem starting at the origin and going up (y negative), then
+ * fitted and centred in the box. The head is a filled triangle several times as wide as the stem, so the direction reads first.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTurnArrow(angle: Float, color: Color) {
+    val stemWidth = 0.11f
+    val headLength = 0.30f
+    val headWidth = 0.50f
+    val stem = androidx.compose.ui.graphics.Path()
+    val points = mutableListOf(Offset(0f, 0f))
+    val base: Offset
+    val dir: Offset
+    stem.moveTo(0f, 0f)
+    if (kotlin.math.abs(angle) >= 180f) {
+        // Up, over in a half circle to the side it turns to, and back down.
+        val side = if (angle < 0) -1f else 1f
+        val across = side * 0.42f
+        val top = -0.55f
+        stem.lineTo(0f, top)
+        stem.cubicTo(0f, top - 0.30f, across, top - 0.30f, across, top)
+        stem.lineTo(across, -0.30f)
+        points += listOf(Offset(0f, top - 0.30f), Offset(across, top - 0.30f))
+        base = Offset(across, -0.30f)
+        dir = Offset(0f, 1f)
+    } else if (angle == 0f) {
+        stem.lineTo(0f, -0.62f)
+        base = Offset(0f, -0.62f)
+        dir = Offset(0f, -1f)
+    } else {
+        // Up to the junction, then off at the turn's angle; the round join keeps the bend smooth.
+        val rad = Math.toRadians(angle.toDouble())
+        dir = Offset(kotlin.math.sin(rad).toFloat(), -kotlin.math.cos(rad).toFloat())
+        val corner = Offset(0f, -0.42f)
+        val arm = 0.30f
+        stem.lineTo(corner.x, corner.y)
+        base = Offset(corner.x + dir.x * arm, corner.y + dir.y * arm)
+        stem.lineTo(base.x, base.y)
+        points += corner
+    }
+    val across = Offset(-dir.y, dir.x)
+    val tip = Offset(base.x + dir.x * headLength, base.y + dir.y * headLength)
+    val wingA = Offset(base.x + across.x * headWidth / 2, base.y + across.y * headWidth / 2)
+    val wingB = Offset(base.x - across.x * headWidth / 2, base.y - across.y * headWidth / 2)
+    points += listOf(base, tip, wingA, wingB)
+    val head = androidx.compose.ui.graphics.Path().apply {
+        moveTo(tip.x, tip.y)
+        lineTo(wingA.x, wingA.y)
+        lineTo(wingB.x, wingB.y)
+        close()
+    }
+
+    val pad = stemWidth / 2
+    val minX = points.minOf { it.x } - pad
+    val maxX = points.maxOf { it.x } + pad
+    val minY = points.minOf { it.y } - pad
+    val maxY = points.maxOf { it.y } + pad
+    val scale = minOf(size.width / (maxX - minX), size.height / (maxY - minY)) * 0.92f
+    val offsetX = (size.width - (maxX - minX) * scale) / 2 - minX * scale
+    val offsetY = (size.height - (maxY - minY) * scale) / 2 - minY * scale
+    drawContext.transform.translate(offsetX, offsetY)
+    drawContext.transform.scale(scale, scale, Offset.Zero)
+    drawPath(
+        stem, color,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = stemWidth,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+        ),
+    )
+    drawPath(head, color)
+    drawContext.transform.scale(1 / scale, 1 / scale, Offset.Zero)
+    drawContext.transform.translate(-offsetX, -offsetY)
+}
+
+/**
+ * A column that leaves whole parts out when they don't all fit, rather than cutting the last one
+ * in half. Each part's layoutId is its rank: the lowest is kept first and always shown, then each
+ * next one if there's still room for it. What's kept stays in its written order.
+ */
+@Composable
+private fun FitColumn(
+    modifier: Modifier = Modifier,
+    tabId: Int? = null,
+    outline: CardOutline? = null,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        val ranks = measurables.map { it.layoutId as? Int ?: 0 }
+        // The tab is only as wide as its words need, up to the card's width. Capped at 80% to look
+        // like a tab, it cut the next road to "Longf…" on a card sized for a short street.
+        val bounded = constraints.hasBoundedWidth
+        val tabMax = constraints.maxWidth
+        val parts = measurables.mapIndexed { i, m ->
+            m.measure(if (ranks[i] == tabId) loose.copy(minWidth = 0, maxWidth = tabMax) else loose)
+        }
+        val kept = BooleanArray(parts.size)
+        var room = if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE
+        parts.indices.sortedBy { ranks[it] }.forEachIndexed { order, i ->
+            if (order == 0 || parts[i].height <= room) {
+                kept[i] = true
+                room -= parts[i].height
+            }
+        }
+        val width = (parts.maxOfOrNull { it.width } ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = parts.indices.filter { kept[it] }.sumOf { parts[it].height }
+        if (outline != null && bounded) {
+            val tab = parts.indices.firstOrNull { kept[it] && ranks[it] == tabId }
+            outline.tab.intValue = tab?.let { parts[it].width } ?: 0
+            outline.body.intValue = height - (tab?.let { parts[it].height } ?: 0)
+        }
+        layout(width, height.coerceAtLeast(constraints.minHeight)) {
+            var y = 0
+            parts.forEachIndexed { i, part ->
+                if (kept[i]) {
+                    part.place(0, y)
+                    y += part.height
                 }
             }
         }
@@ -341,115 +646,96 @@ private fun JunctionImage(icon: CarIcon, modifier: Modifier = Modifier) {
 }
 
 /**
- * Which lane to be in before the manoeuvre, either as the app's own picture ([Step.getLanesImage])
- * or as a row of arrows built from its structured lane data - whichever it sent. The recommended
- * lane, or lanes, stand out in the theme's own colour; the rest sit on the same muted, solid tile
- * everything else uses, never dimmed by transparency.
+ * The trip along the bottom of the card: time left, coloured as the app colours it (by traffic,
+ * in Vela), then the arrival and the distance, each with what it is under it. Gearslip's stop
+ * button always sits at the end, in the same place in every app, as Google Maps keeps its X on
+ * Android Auto's arrival bar; an app's own stop may show too. It ends navigation the way going
+ * Home does: the connection stays up and the app decides its own next screen.
  */
 @Composable
-private fun LaneGuidance(step: Step, modifier: Modifier = Modifier) {
-    step.lanesImage?.let {
-        JunctionImage(it, modifier)
-        return
-    }
-    val lanes = step.lanes.orEmpty()
-    if (lanes.isEmpty()) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        lanes.forEach { lane -> LaneTile(lane) }
-    }
-}
-
-@Composable
-private fun LaneTile(lane: Lane) {
-    val directions = lane.directions.orEmpty()
-    val shown = directions.firstOrNull { it.isRecommended } ?: directions.firstOrNull()
-    val recommended = shown?.isRecommended == true
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (recommended) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Filled.KeyboardArrowUp,
-            contentDescription = stringResource(if (recommended) R.string.nav_lane_recommended else R.string.nav_lane),
-            tint = if (recommended) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp).rotate(shown.turnDegrees()),
-        )
-    }
-}
-
-/** The one arrow glyph this app draws, turned to stand in for every shape a lane can permit. */
-private fun LaneDirection?.turnDegrees(): Float = when (this?.shape) {
-    LaneDirection.SHAPE_SLIGHT_RIGHT -> 30f
-    LaneDirection.SHAPE_NORMAL_RIGHT -> 90f
-    LaneDirection.SHAPE_SHARP_RIGHT -> 135f
-    LaneDirection.SHAPE_U_TURN_RIGHT -> 170f
-    LaneDirection.SHAPE_SLIGHT_LEFT -> -30f
-    LaneDirection.SHAPE_NORMAL_LEFT -> -90f
-    LaneDirection.SHAPE_SHARP_LEFT -> -135f
-    LaneDirection.SHAPE_U_TURN_LEFT -> -170f
-    else -> 0f
-}
-
-/**
- * The trip at a glance, stacked: time left on top, then the clock time it ends at and the
- * distance, with Gearslip's own stop button beside them. The close button is Gearslip's, not the
- * app's: an actionStrip's actions carry no flag saying which one (if any) means "stop
- * navigating" - the first button turned out to be a mute toggle, not an exit - so this ends
- * navigation the way going Home already does rather than guess at the app's own controls.
- */
-@Composable
-private fun TravelEstimateCard(estimate: TravelEstimate, modifier: Modifier = Modifier) {
+private fun TripRow(estimate: TravelEstimate, modifier: Modifier) {
     val connection = LocalCarAppConnection.current
+    val scheme = MaterialTheme.colorScheme
     val time = remainingTime(estimate.remainingTimeSeconds)
     val distance = estimate.remainingDistance.display()
-    val arrival = estimate.arrivalTimeAtDestination.clockTime()
+    val arrival = estimate.arrivalTimeAtDestination.clockTime(LocalContext.current)
     val trip = estimate.tripText.text()
     if (time.isEmpty() && distance.isEmpty() && arrival.isEmpty() && trip.isEmpty()) return
-
-    ChromeSurface(modifier) {
-        val dark = MaterialTheme.colorScheme.surface.luminanceIsDark()
-        Row(
-            Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val dark = scheme.surface.luminanceIsDark()
+    Column(modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            // The time leads, large and coloured, with the arrival and the distance together on
+            // one line under it. One line takes the width of one figure, so a narrow column
+            // shrinks it less than three side by side did.
             Column(Modifier.weight(1f)) {
-                if (time.isNotEmpty()) {
-                    Text(
-                        time,
-                        style = ChromeType.headline,
-                        color = estimate.remainingTimeColor.color(dark, MaterialTheme.colorScheme.onSurface),
-                        maxLines = 1,
-                    )
-                }
-                val detail = listOfNotNull(
-                    arrival.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.nav_arrive, it) },
-                    distance.takeIf { it.isNotEmpty() },
-                ).joinToString("  •  ")
-                if (detail.isNotEmpty()) {
-                    Text(detail, style = ChromeType.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (trip.isNotEmpty()) {
-                    Text(trip, style = ChromeType.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                TripFigure(time, null, estimate.remainingTimeColor.color(dark, scheme.onSurface), ChromeType.headline, Modifier)
+                TripFigure(listOf(arrival, distance).filter { it.isNotEmpty() }.joinToString("  ·  "), null, scheme.onSurfaceVariant, ChromeType.body, Modifier, bold = false)
             }
-            // Not a disconnect: the connection stays up and the app decides its own next screen.
-            // Ending navigation is its own call, separate from a back press - a back press only
-            // pops the on-screen card, leaving the app still believing it is navigating.
             GsIconButton(
                 Icons.Filled.Close,
                 stringResource(R.string.nav_stop),
                 { connection.stopNavigating() },
-                colors = GsColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
-                size = 52.dp,
-                iconSize = 26.dp,
+                colors = GsColors(scheme.surfaceContainerHighest, scheme.onSurface),
+                size = 46.dp,
+                iconSize = 24.dp,
                 shape = CircleShape,
+            )
+        }
+        if (trip.isNotEmpty()) {
+            Text(
+                trip,
+                Modifier.padding(top = 6.dp),
+                style = ChromeType.body,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The trip card's one width: the longest time left ("88 hr 59 min") or arrival line it can
+ * show, its padding, and the stop button, whether or not the button shows this time.
+ */
+@Composable
+private fun tripCardWidth(): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val headline = ChromeType.headline.copy(fontWeight = FontWeight.Bold)
+    val body = ChromeType.body
+    return androidx.compose.runtime.remember(headline, body, density) {
+        val time = measurer.measure(remainingTime(88 * 3600L + 59 * 60L), headline).size.width
+        val line = measurer.measure("12:59 PM  ·  888 km", body).size.width
+        with(density) { maxOf(time, line).toDp() } + 18.dp + 12.dp + 12.dp + 46.dp
+    }
+}
+
+/** One of the trip's figures with its label under it, shrinking to stay on one line in a narrow column. */
+@Composable
+private fun TripFigure(value: String, label: String?, color: Color, style: androidx.compose.ui.text.TextStyle, modifier: Modifier, bold: Boolean = true) {
+    Column(modifier) {
+        if (value.isEmpty()) return@Column
+        var size by androidx.compose.runtime.remember(value, style) { androidx.compose.runtime.mutableStateOf(style.fontSize) }
+        Text(
+            value,
+            style = style.copy(fontSize = size, fontWeight = if (bold) FontWeight.Bold else style.fontWeight),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && size.value > 10f) size *= 0.9f },
+        )
+        if (label != null) {
+            // Shrinks like the figure, so "arrival" stays whole when the player narrows the column.
+            val labelStyle = ChromeType.label
+            var labelSize by androidx.compose.runtime.remember(label, labelStyle) { androidx.compose.runtime.mutableStateOf(labelStyle.fontSize) }
+            Text(
+                label,
+                style = labelStyle.copy(fontSize = labelSize),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                onTextLayout = { if (it.hasVisualOverflow && labelSize.value > 10f) labelSize *= 0.9f },
             )
         }
     }
@@ -478,6 +764,7 @@ private fun MapPaneLayout(
     val edgeActions = (actionStrip?.actions.orEmpty() + mapActionStrip?.actions.orEmpty()).map { it.identity() }.toSet()
     val atEnd = LocalCardsAtEnd.current
     val cardEdge = cardEdge
+    val autoStartHeld = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         if (!pan) {
             ChromeSurface(
@@ -490,13 +777,31 @@ private fun MapPaneLayout(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                 shadowElevation = 8.dp,
             ) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalMapEdgeActions provides edgeActions) { pane() }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalMapEdgeActions provides edgeActions,
+                    LocalAutoStartPause provides autoStartHeld,
+                ) {
+                    Box(
+                        Modifier.pointerInput(Unit) {
+                            // Watches without taking the touch, so the button still gets its tap.
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    if (event.changes.any { it.pressed }) autoStartHeld.value = true
+                                }
+                            }
+                        },
+                    ) { pane() }
+                }
             }
         }
         RightEdgeControls(
             if (pan) null else actionStrip,
             mapActionStrip,
             Modifier.align(if (atEnd) Alignment.TopStart else Alignment.TopEnd).padding(12.dp),
+            // Counted as covering the map, as in navigation, or Waze's speedometer slid under
+            // them and off the screen's edge whenever a card was up.
+            mapActionsModifier = Modifier.covers("pane-buttons", buttonEdge),
             alignment = if (atEnd) Alignment.Start else Alignment.End,
         )
     }

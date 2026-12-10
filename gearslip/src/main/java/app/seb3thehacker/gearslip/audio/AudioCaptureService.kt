@@ -50,6 +50,7 @@ class AudioCaptureService : Service() {
             getSystemService(android.media.AudioManager::class.java)
                 .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
             mutedPhone = true
+            app.seb3thehacker.gearslip.AppSettings.putString(this, KEY_LEFT_MUTED, "true")
             GearslipLog.i("audio: muted the phone's speaker for the drive")
         }.onFailure { GearslipLog.w("audio: could not mute the phone: ${it.message}") }
     }
@@ -57,11 +58,7 @@ class AudioCaptureService : Service() {
     private fun unmutePhone() {
         if (!mutedPhone) return
         mutedPhone = false
-        runCatching {
-            getSystemService(android.media.AudioManager::class.java)
-                .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, 0)
-            GearslipLog.i("audio: gave the phone's speaker back")
-        }.onFailure { GearslipLog.w("audio: could not unmute the phone: ${it.message}") }
+        unmute(this, "audio: gave the phone's speaker back")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -88,10 +85,19 @@ class AudioCaptureService : Service() {
         // Android silences the microphone for apps in the background unless a running service
         // claims it. Claiming it here lets voice replies hear the driver with the phone locked.
         // Without the permission, claiming it would crash, so it's left off.
+        // Android also refuses the claim while Gearslip is in the background, as when the car
+        // connects with the phone in a pocket, and that refusal crashed the app (issue #104).
+        // Then the capture starts without it, and only voice replies lose the microphone.
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-            (if (micGranted) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        startForeground(NOTIFICATION_ID, notification(), type)
+        val projectionOnly = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        val withMic = projectionOnly or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        try {
+            startForeground(NOTIFICATION_ID, notification(), if (micGranted) withMic else projectionOnly)
+        } catch (e: SecurityException) {
+            if (!micGranted) throw e
+            GearslipLog.w("audio: Android won't let Gearslip claim the microphone from the background, so voice replies can't hear the driver with the phone locked this drive")
+            startForeground(NOTIFICATION_ID, notification(), projectionOnly)
+        }
         ScreenShareGuard.lift(this)
         projection = try {
             getSystemService(MediaProjectionManager::class.java).getMediaProjection(resultCode, data)
@@ -157,6 +163,8 @@ class AudioCaptureService : Service() {
             val startedAt = heardAt
             var everHeard = false
             var warnedSilent = false
+            var lastSound = startedAt
+            var silenceReported = false
             try {
                 record.startRecording()
                 GearslipLog.i("audio: capturing media playback at ${rate}Hz x$channels")
@@ -168,12 +176,22 @@ class AudioCaptureService : Service() {
                         GearslipLog.e("audio: AudioRecord.read returned $n - capture has stopped")
                         break
                     }
+                    var chunkPeak = 0
                     for (i in 0 until n - 1 step 2) {
                         val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
-                        peak = maxOf(peak, abs(sample.toShort().toInt()))
+                        chunkPeak = maxOf(chunkPeak, abs(sample.toShort().toInt()))
                     }
+                    peak = maxOf(peak, chunkPeak)
                     if (peak > 0) everHeard = true
                     val now = System.currentTimeMillis()
+                    // A stretch of silence: CarAudio says why on the car if a blocking app is playing.
+                    if (peak > 0) {
+                        lastSound = now
+                        silenceReported = false
+                    } else if (!silenceReported && now - lastSound >= SILENCE_MS) {
+                        silenceReported = true
+                        CarAudio.silent(this@AudioCaptureService)
+                    }
                     val level = peak / 32768f
                     if (now - heardAt >= LEVEL_LOG_MS) {
                         GearslipLog.i("audio: peak %.3f".format(level))
@@ -190,7 +208,7 @@ class AudioCaptureService : Service() {
                                 "to be captured.",
                         )
                     }
-                    CarAudio.deliver(buffer, n, level)
+                    CarAudio.deliver(buffer, n, level, sound = chunkPeak > 0)
                 }
             } catch (t: Throwable) {
                 GearslipLog.e("audio: capture loop ended", t)
@@ -250,6 +268,29 @@ class AudioCaptureService : Service() {
         private const val SILENCE_MS = 5_000L
 
         private var appContext: Context? = null
+
+        /** Set while Gearslip holds the phone's music muted, so a run Android killed can undo it. */
+        private const val KEY_LEFT_MUTED = "audio_left_phone_muted"
+
+        private fun unmute(context: Context, message: String) {
+            runCatching {
+                context.getSystemService(android.media.AudioManager::class.java)
+                    .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, 0)
+                app.seb3thehacker.gearslip.AppSettings.putString(context, KEY_LEFT_MUTED, "")
+                GearslipLog.i(message)
+            }.onFailure { GearslipLog.w("audio: could not unmute the phone: ${it.message}") }
+        }
+
+        /**
+         * Android keeps a stream muted until someone unmutes it. When Android killed Gearslip in the
+         * middle of a drive, nothing did, and the next drive's music played muted, over Bluetooth
+         * too, since that's the same stream. Called at start and when a car connects.
+         */
+        fun restoreSpeakerIfLeftMuted(context: Context) {
+            if (running) return
+            if (app.seb3thehacker.gearslip.AppSettings.getString(context, KEY_LEFT_MUTED, "") != "true") return
+            unmute(context, "audio: the phone's music was still muted from a drive that ended early - unmuted it")
+        }
 
         /** True between onCreate and onDestroy; lets the activity tell a live capture from a crashed one. */
         @Volatile var running = false

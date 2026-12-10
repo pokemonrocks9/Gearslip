@@ -1,13 +1,20 @@
-Gearslip 0.3.40 is a test build for a few cars that still don't connect.
+Gearslip 0.5.4 fixes music that cut in and out on some cars, picks up music apps opened mid-drive, and logs more detail for cars that don't connect yet.
 
-If your car works on 0.3.39, you don't need this one. If you're following #18, #39 or #57, please try it and attach a log to your issue: open Gearslip, tap Logs, then Share log.
+## Sound
+- Music no longer cuts in and out on cars that wait for half a second of sound before they play.
+- Pressing play after the car switched to another source brings the music back to the car's speakers (#181).
+- A music app opened on the phone after plugging in, such as Spotify, shows in the car without unplugging (#115).
+- With Shizuku started as root, Gearslip can send the phone's sound to the car.
 
-## Fixed
-- A car that holds back its screen is asked for it again with the detail older cars expect. This is for the 2017 Pilot (#57) and other cars on the oldest Android Auto version.
-- Music no longer carries on from the phone's speaker after you turn the car off. An app that started playing again by itself is paused a second time (#39).
-- A liked song lights up the whole like button, as shuffle and repeat do. Before, only the heart filled in for apps such as Metrolist.
+## Phone app
+- The cable and wireless buttons have matching icons.
+- What's new is a card on Home that opens these notes. Hide it, and the link moves to the App section.
+- The welcome tour is gone.
 
-## Testing
-- GM cars open two more channels, Bluetooth and Wi-Fi projection, and log what the car sends on them. This is to find out why the 2021 Bolt hangs up about 20 seconds in (#18). If you drive a GM car, type your phone's Bluetooth address under Settings > Connection > Phone's Bluetooth address. You'll find it in Android's Settings under About phone.
+## Logs
+- A Skoda or Volvo's wireless start message shows in full, with its Wi-Fi name, password, and IDs hidden (#129).
+- The log notes what a car sends before it answers service discovery, to help with the Sony XAV-AX6000 (#107).
 
-Help translate Gearslip on [Weblate](https://hosted.weblate.org/engage/gearslip/).
+The Spotify and Shizuku fixes haven't been tested yet by the people who reported them. If they work for you, or don't, say so on the issue.
+
+Danish and Romanian have new translations. Help translate Gearslip on [Weblate](https://hosted.weblate.org/engage/gearslip/).

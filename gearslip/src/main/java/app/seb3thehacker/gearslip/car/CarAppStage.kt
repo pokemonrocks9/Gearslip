@@ -74,8 +74,12 @@ fun CarAppStage(
         // The app's own drawing goes underneath; everything else is the host's rendering of
         // the template it described, laid over the top.
         androidx.compose.runtime.CompositionLocalProvider(LocalChromeCover provides cover, LocalCarAppConnection provides connection) {
-            if (status.surfaceRequested) {
-                AppSurface(connection, frame, template, Modifier.fillMaxSize())
+            // A place list's map is the host's to draw; any other map is the app's own surface.
+            val placeList = template as? androidx.car.app.model.PlaceListMapTemplate
+            if (placeList != null) {
+                HostPlaceMap(placeList, Modifier.fillMaxSize())
+            } else if (status.surfaceRequested) {
+                AppSurface(connection, frame, template, embedded, Modifier.fillMaxSize())
             }
             // The docked player floats over one side of the map: the chrome keeps clear of it,
             // and the app hears that side is covered, so its map centres in the rest.
@@ -116,6 +120,7 @@ private fun AppSurface(
     connection: CarAppConnection,
     frame: CarEnvironment.Frame,
     template: Template?,
+    embedded: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var size by remember { mutableStateOf(0 to 0) }
@@ -125,19 +130,37 @@ private fun AppSurface(
     // The app lays its map out around whatever the host covers, so a template change or a card
     // changing size moves the visible area even though the surface itself hasn't changed.
     val (width, height) = size
+    // A full-screen map takes the knob: turn to zoom, nudge to pan, press for its buttons. The
+    // home screen's map pane leaves it alone, so the knob still moves between the cards there.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val isMap = !embedded && !isContentTemplate(template)
+    DisposableEffect(connection, isMap, width, height) {
+        if (!isMap || width == 0 || height == 0) return@DisposableEffect onDispose {}
+        val knob = MapKnob(connection, width, height) { focusManager.clearFocus() }
+        CarKeys.knobTaker = knob
+        onDispose {
+            knob.release()
+            if (CarKeys.knobTaker === knob) CarKeys.knobTaker = null
+        }
+    }
     val measured = bounds?.takeIf { width > 0 && height > 0 }?.let { cover?.visibleWithin(it, width, height) }
     // The card column moves the map's centre but isn't taken out of the stable area: apps size
     // their own overlays from it, and Vela's speedometer shrank to fit the strip right of the cards.
     val cardsAtEnd = LocalCardsAtEnd.current
     val cardEdge = cardEdge
     val measuredStable = bounds?.takeIf { width > 0 && height > 0 }?.let { cover?.visibleWithin(it, width, height, skip = cardEdge) }
-    LaunchedEffect(template, size, measured, measuredStable, cardsAtEnd) {
+    // A little room above whatever ends the map at the bottom (the nav bar, or the screen's edge):
+    // apps draw their own corner pieces (Waze's speedometer) right on the area's bottom edge,
+    // which left them sitting flush on the bar.
+    val bottomGap = with(androidx.compose.ui.platform.LocalDensity.current) { MAP_BOTTOM_GAP.roundToPx() }
+    LaunchedEffect(template, size, measured, measuredStable, cardsAtEnd, bottomGap) {
         if (width > 0 && height > 0) {
-            val visible = visibleAreaFor(template, width, height, measured, cardsAtEnd)
+            fun android.graphics.Rect.clearOfBar() = if (isEmpty) this else android.graphics.Rect(left, top, right, maxOf(top, bottom - bottomGap))
+            val visible = visibleAreaFor(template, width, height, measured, cardsAtEnd).clearOfBar()
             // Waze seems to centre its car in the stable area rather than the visible one, so it
             // gets the cards taken out of that too. Test: see whether its car moves out from under them.
             val stable = if (!isContentTemplate(template) && connection.appPackage != "com.waze") {
-                visibleAreaFor(template, width, height, measuredStable, cardsAtEnd)
+                visibleAreaFor(template, width, height, measuredStable, cardsAtEnd).clearOfBar()
             } else {
                 visible
             }
@@ -155,7 +178,9 @@ private fun AppSurface(
         modifier.onGloballyPositioned { bounds = it.boundsInWindow() },
     ) {
         val epoch by connection.surfaceEpoch.collectAsState()
-        androidx.compose.runtime.key(constraints.maxWidth, constraints.maxHeight, epoch) {
+        // A new size for map apps takes a new surface, as a new size of screen does.
+        val mapSize by CarSettings.mapAppSize.collectAsState()
+        androidx.compose.runtime.key(constraints.maxWidth, constraints.maxHeight, epoch, mapSize) {
             SurfaceHost(connection, frame, onSize = { size = it }, Modifier.fillMaxSize())
         }
     }
@@ -220,7 +245,15 @@ private fun SurfaceHost(
                     ) {
                         GearslipLog.i("stage: surface ready at ${width}x$height")
                         onSize(width to height)
-                        connection.attachSurface(holder.surface, width, height, frame.densityDpi)
+                        // The encoder sends the car only its own frame rate; a map app drawing at the
+                        // phone's 90 or 120 Hz spends the rest for nothing. Android passes this on to
+                        // the app's drawing as a hint, so an app may still ignore it.
+                        val fps = CarEnvironment.frameRate
+                        if (fps > 0) {
+                            runCatching { holder.surface.setFrameRate(fps.toFloat(), android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+                                .onFailure { GearslipLog.w("stage: couldn't hold the map app to $fps fps: ${it.message}") }
+                        }
+                        connection.attachSurface(holder.surface, width, height, CarSettings.mapAppDensity(frame.densityDpi, height))
                     }
 
                     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -269,6 +302,9 @@ private fun ChromeBar(
         }
     }
 }
+
+/** How far above the bottom of the map the area an app may draw in stops. */
+private val MAP_BOTTOM_GAP = 12.dp
 
 /** Height of [ChromeBar]; the template's own chrome starts below it. */
 private val CHROME_BAR = 44.dp

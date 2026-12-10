@@ -4,12 +4,68 @@ package app.seb3thehacker.gearslip
  * What changed in each release, newest first, shown on the car screen after an update (and on
  * the phone). Only the changes a driver would notice. Plain words, short lines: this is read in
  * a parked car.
+ *
+ * After 0.3.40, the version code is the one the build works out from the tag (see gitVersion in
+ * build.gradle.kts): ((major*100 + minor)*100 + patch)*10 + stage, so 0.4.0-beta is 4002. Older
+ * entries keep the hand-set codes they shipped with, which are all lower.
  */
 object Changelog {
 
     class Release(val versionCode: Int, val versionName: String, val changes: List<String>)
 
     val releases = listOf(
+        Release(
+            5041, "0.5.4-alpha",
+            listOf(
+                "Music no longer cuts in and out on cars that wait for a moment of sound before they play.",
+                "Press play after the car switched to another source, and the music comes back to the car.",
+                "A music app you open after plugging in, such as Spotify, shows in the car without unplugging.",
+                "With Shizuku started as root, the phone's sound plays in the car.",
+            ),
+        ),
+        Release(
+            5021, "0.5.2-alpha",
+            listOf(
+                "The turn card is half as tall, with bolder arrows, and the next turn wraps instead of being cut off.",
+                "The screen's edge can glow on the side of each turn, and a chime can play from that side just before it. Turn them on in the car's settings.",
+                "Cars with a cluster screen show the next turn there.",
+                "A swipe on the turn card stays on the card instead of moving the map.",
+                "With Shizuku, your map app speaks its own turns through the car, and the car turns the music down for them.",
+                "The hang-up button on the steering wheel ends the call you're on.",
+                "Music plays without gaps on cars that confirm sound in large batches.",
+                "Music on the phone unmutes when Android closes Gearslip mid-drive.",
+                "Setup on the phone is four short pages.",
+            ),
+        ),
+        Release(
+            5001, "0.5.0-alpha",
+            listOf(
+                "Apps made for Gearslip show in the app grid and run on the car's screen.",
+                "Up to eight favourites sit at the top of the car's Phone app.",
+                "Calls ring in the car even when another app screens them.",
+                "Ask the car anything: Gearslip passes questions it can't answer to a chat server you host.",
+                "Pick a photo from your phone to sit behind the app grid.",
+                "Each car remembers its own sound choice, Bluetooth or through Gearslip.",
+                "The clock shows whether the phone is on Wi-Fi or mobile data, with its signal.",
+                "Media apps' own actions, such as Play next, show in the car.",
+                "Search results show whether each place is open.",
+                "The car's message card counts down along its bottom edge.",
+                "Gearslip connects again if it stops in the middle of a wireless drive.",
+            ),
+        ),
+        Release(
+            4001, "0.4.0-alpha",
+            listOf(
+                "The web browser opens on your bookmarks, with the search engine you choose and ads blocked.",
+                "Add any app to the car as a music app or a messenger, under Apps on the phone.",
+                "Apps that list places show them on a map.",
+                "Like, shuffle, repeat, and lyrics sit in the nav bar while the player is beside the map.",
+                "Map apps keep their GPS with the phone locked once location is allowed all the time.",
+                "Apps that don't work show a red X and start unticked.",
+                "Download a certificate from a link, under Certificate in Settings.",
+                "Car audio moved to Settings > Connection.",
+            ),
+        ),
         Release(
             15, "0.3.40-alpha",
             listOf(
@@ -21,8 +77,8 @@ object Changelog {
         Release(
             14, "0.3.39-alpha",
             listOf(
-                "Turns from Google Maps or Waze on the phone show in the nav bar and on the car's cluster.",
-                "Alerts from car apps show here, such as Waze asking whether a hazard is still there.",
+                "Turns from Google Maps on the phone show in the nav bar and on the car's cluster.",
+                "Alerts from car apps show here, such as a map app asking whether a hazard is still there.",
                 "Hide apps you don't use in the car from the Apps card on the phone.",
                 "Make text in car apps bigger with Car display density, under Screen.",
                 "Music playing through Gearslip comes back after a call.",
@@ -105,7 +161,7 @@ object Changelog {
                 "Choose miles or kilometres under Settings > Units.",
                 "Try the voice assistant and the vehicle data screen under Settings > Experimental features.",
                 "Logs now say why a car ended the connection.",
-                "Spotify, Waze, and Google Messages updated to a version of Google's car library that only accepts Android Auto itself. Their own car screens won't open in Gearslip. Spotify still plays through the Gearslip player, which has the green check.",
+                "Spotify and Google Messages updated to a version of Google's car library that only accepts Android Auto itself. Their own car screens won't open in Gearslip. Spotify still plays through the Gearslip player, which has the green check.",
                 "Calls go through the car's Bluetooth, as they do in Android Auto. Pair your phone with the car to hear calls on its speakers.",
             ),
         ),

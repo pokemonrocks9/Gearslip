@@ -1,5 +1,11 @@
 package app.seb3thehacker.gearslip.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.filled.Create
+
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import app.seb3thehacker.gearslip.R
@@ -82,89 +88,52 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Gearslip's own settings, as a card on Home beside the car's groups: What's new, language and
+ * updates sit in it, and the bigger pieces open a group screen of their own.
+ */
 @Composable
-fun SettingsScreen(
-    onBack: () -> Unit,
-    onOpenRecommendedApps: () -> Unit,
-    onReplayTutorial: () -> Unit,
-    atUsageNotes: Boolean = false,
-) {
-    val scroll = rememberScrollState()
-    // Built a section per frame after the first two, so the screen shows at once instead of
-    // freezing while all of it composes; once built, it scrolls without composing anything new.
-    var built by remember { mutableIntStateOf(2) }
-    LaunchedEffect(Unit) {
-        while (built < SECTIONS) {
-            withFrameNanos { }
-            built++
-        }
-    }
-    fun ready(n: Int) = built > n
-    // Opened from Home's "it worked" card: start at usage notes.
-    var usageNotesY by remember { mutableIntStateOf(-1) }
-    if (atUsageNotes) {
-        LaunchedEffect(Unit) {
-            val y = snapshotFlow { usageNotesY }.first { it >= 0 }
-            snapshotFlow { scroll.maxValue }.first { it > 0 && it < Int.MAX_VALUE }
-            scroll.scrollTo(y)
-        }
-    }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 24.dp)
-                .verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            Spacer(Modifier.height(0.dp))
-            SettingsSection {
-                val context = LocalContext.current
+internal fun HomeAppSettings(onOpen: (CarGroup) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // The release notes link sits here once its card on Home is hidden.
+    val whatsNewHidden by remember(context) { WhatsNew.hidden(context) }.collectAsStateWithLifecycle()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.home_app),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        SettingsCard {
+            if (whatsNewHidden == true) {
                 SettingsRow(
                     stringResource(R.string.settings_whats_new),
                     Modifier.clickable { GearslipLinks.open(context, GearslipLinks.RELEASE_NOTES) },
-                    subtitle = stringResource(R.string.settings_whats_new_sub, BuildConfig.VERSION_NAME),
+                    subtitle = stringResource(R.string.settings_whats_new_sub, BuildConfig.VERSION_NAME.substringBefore('+')),
                     icon = Icons.Filled.Star,
                     trailing = { Arrow() },
                 )
-                LanguageRow()
+                SettingsDivider()
             }
-            SettingsSection(
-                stringResource(R.string.settings_support),
-                footer = stringResource(R.string.settings_support_footer),
-            ) { DonateRows() }
-            if (ready(2)) ConnectionSection()
-            if (SHOW_RECOMMENDED_APPS && ready(6)) AppsSection(onOpenRecommendedApps)
-            if (ready(7)) SettingsSection(
-                stringResource(R.string.settings_usage_notes),
-                Modifier.onGloballyPositioned { usageNotesY = it.positionInParent().y.toInt() },
-                header = usageStatsIntro(LocalContext.current),
-            ) { UsageStatsRows() }
-            if (ready(8)) SettingsSection(stringResource(R.string.settings_updates)) { UpdateRow() }
-            if (ready(9)) CertificateSection()
-            if (ready(10)) AboutSection(onReplayTutorial)
-            if (BuildConfig.DEBUG && ready(11)) DebugSection()
-            Spacer(Modifier.height(16.dp))
+            UpdateRow()
+            LanguageRow()
+            listOf(
+                CarGroup.PERMISSIONS to Icons.Filled.Lock,
+                CarGroup.USAGE to Icons.Filled.Info,
+                CarGroup.ABOUT to Icons.Filled.Info,
+            ).forEach { (group, icon) ->
+                SettingsDivider()
+                SettingsRow(
+                    stringResource(group.title),
+                    Modifier.clickable { onOpen(group) },
+                    icon = icon,
+                    trailing = { Arrow() },
+                )
+            }
         }
     }
 }
-
-/** How many sections Settings builds one frame at a time; see [ready]. */
-private const val SECTIONS = 12
 
 @Composable
 private fun Arrow() = Icon(
@@ -178,7 +147,7 @@ private fun Arrow() = Icon(
  * Gearslip declares; this opens that page, which few people find on their own (issue #51).
  */
 @Composable
-private fun LanguageRow() {
+internal fun LanguageRow() {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
     // A new choice arrives as a configuration change, since the manifest keeps the activity.
@@ -204,8 +173,8 @@ private fun LanguageRow() {
 
 /** The setup guide replay, and where Gearslip lives outside the app. */
 @Composable
-private fun AboutSection(onReplayTutorial: () -> Unit) {
-    SettingsSection(stringResource(R.string.settings_about)) {
+internal fun AboutSection(onReplayTutorial: () -> Unit) {
+    SettingsSection(null) {
         SettingsRow(
             stringResource(R.string.settings_replay),
             Modifier.clickable(onClick = onReplayTutorial),
@@ -218,12 +187,16 @@ private fun AboutSection(onReplayTutorial: () -> Unit) {
     }
 }
 
-/** Off, a stock Android Auto app or head unit answers the USB connection instead of Gearslip. */
+/**
+ * How the phone reaches the car, under Home > Car > Connection: whether Gearslip answers at all
+ * (off, a stock Android Auto app answers the USB connection instead), cable and wireless in the
+ * order it tries them, launcher mode, and the phone's Bluetooth address.
+ */
 @Composable
-private fun ConnectionSection() {
+internal fun ConnectionRows() {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(AppSettings.gearslipEnabled(context)) }
-    SettingsSection(stringResource(R.string.settings_connection)) {
+    run {
         SettingsRow(
             stringResource(R.string.settings_use_in_car),
             Modifier.toggleable(enabled, role = Role.Switch) {
@@ -234,6 +207,7 @@ private fun ConnectionSection() {
             icon = Icons.Filled.Settings,
             trailing = { Switch(checked = enabled, onCheckedChange = null) },
         )
+        ConnectionOrderRows()
         // For a head unit or a tablet on the dash: the car UI becomes the device's home screen.
         var launcher by remember { mutableStateOf(LauncherMode.enabled(context)) }
         SettingsRow(
@@ -273,9 +247,79 @@ private fun ConnectionSection() {
     }
 }
 
+/**
+ * Cable and wireless as a short list in the order Gearslip tries them: arrows move a link up or
+ * down, and each has its own switch. Wireless off keeps Gearslip from fighting the car's Bluetooth.
+ */
+@Composable
+private fun ConnectionOrderRows() {
+    val context = LocalContext.current
+    var cable by remember { mutableStateOf(AppSettings.cableEnabled(context)) }
+    var wireless by remember { mutableStateOf(AppSettings.wirelessAutoConnect(context)) }
+    var order by remember { mutableStateOf(AppSettings.connectionOrder(context)) }
+    val links = if (order == AppSettings.ConnectionOrder.CABLE_FIRST) listOf(true, false) else listOf(false, true)
+    fun swap() {
+        order = if (order == AppSettings.ConnectionOrder.CABLE_FIRST) AppSettings.ConnectionOrder.WIRELESS_FIRST
+        else AppSettings.ConnectionOrder.CABLE_FIRST
+        AppSettings.setConnectionOrder(context, order)
+    }
+    Text(
+        stringResource(R.string.settings_order_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    )
+    links.forEachIndexed { index, isCable ->
+        val on = if (isCable) cable else wireless
+        SettingsRow(
+            stringResource(if (isCable) R.string.settings_cable else R.string.settings_wireless_auto),
+            Modifier.toggleable(on, role = Role.Switch) {
+                if (isCable) {
+                    cable = it
+                    AppSettings.setCableEnabled(context, it)
+                } else {
+                    wireless = it
+                    AppSettings.setWirelessAutoConnect(context, it)
+                }
+            },
+            subtitle = stringResource(
+                when {
+                    isCable && on -> R.string.settings_cable_on
+                    isCable -> R.string.settings_cable_off
+                    on -> R.string.settings_wireless_auto_on
+                    else -> R.string.settings_wireless_auto_off
+                },
+            ),
+            leading = {
+                Text(
+                    "${index + 1}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailing = {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    // With two links, moving either one swaps them.
+                    if (index > 0) {
+                        IconButton(onClick = ::swap) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.settings_order_up))
+                        }
+                    } else {
+                        IconButton(onClick = ::swap) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.settings_order_down))
+                        }
+                    }
+                    Switch(checked = on, onCheckedChange = null)
+                }
+            },
+        )
+    }
+}
+
 /** The phone's Bluetooth address, typed in by hand: Android doesn't let apps read it. */
 @Composable
-private fun AddressDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Boolean) {
+internal fun AddressDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Boolean) {
     var text by remember { mutableStateOf(initial) }
     var invalid by remember { mutableStateOf(false) }
     AlertDialog(
@@ -299,14 +343,27 @@ private fun AddressDialog(initial: String, onDismiss: () -> Unit, onSave: (Strin
 
 /** Tools for testing a debug build; release builds never show this section. */
 @Composable
-private fun DebugSection() {
+internal fun DebugSection() {
     val context = LocalContext.current
     SettingsSection("Debug build") {
         SettingsRow(
             "Send a test message",
-            Modifier.clickable { TestMessage.post(context) },
-            subtitle = "Posts a message notification to read on the car",
+            // After a few seconds, so there's time to open the car preview and watch it arrive.
+            Modifier.clickable {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ TestMessage.post(context.applicationContext) }, 5_000)
+            },
+            subtitle = "Posts a message notification in 5 seconds, time to open the car preview",
             icon = Icons.AutoMirrored.Filled.Send,
+        )
+        SettingsDivider()
+        SettingsRow(
+            "Ask for the Bluetooth address",
+            Modifier.clickable {
+                CarBluetooth.setTypedAddress(context, "")
+                CarBluetooth.askForAddressNow(context)
+            },
+            subtitle = "Clears the saved address and shows Home's card",
+            icon = Icons.Filled.Info,
         )
         SettingsDivider()
         val badge by CarSettings.debugBadge.collectAsState()
@@ -320,19 +377,7 @@ private fun DebugSection() {
 }
 
 @Composable
-private fun AppsSection(onOpenRecommendedApps: () -> Unit) {
-    SettingsSection(stringResource(R.string.settings_apps)) {
-        SettingsRow(
-            stringResource(R.string.recommended_title),
-            Modifier.clickable(onClick = onOpenRecommendedApps),
-            icon = Icons.Filled.Star,
-            trailing = { Arrow() },
-        )
-    }
-}
-
-@Composable
-private fun CertificateSection() {
+internal fun CertificateSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -346,6 +391,8 @@ private fun CertificateSection() {
     var notice by remember { mutableStateOf<String?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
+    var linkDialog by remember { mutableStateOf<LinkRequest?>(null) }
+    val savedLink = remember(refresh) { app.seb3thehacker.gearslip.CertFromLink.savedLink(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) pendingUri = uri
     }
@@ -404,6 +451,22 @@ private fun CertificateSection() {
         )
         SettingsDivider()
         SettingsRow(
+            stringResource(R.string.cert_link),
+            Modifier.clickable { linkDialog = LinkRequest() },
+            subtitle = stringResource(R.string.cert_link_sub),
+            icon = Icons.Filled.Create,
+        )
+        savedLink?.let { (cert, key) ->
+            SettingsDivider()
+            SettingsRow(
+                stringResource(R.string.cert_link_again),
+                Modifier.clickable { linkDialog = LinkRequest(cert, key, start = true) },
+                subtitle = cert.substringAfter("://").substringBefore('/'),
+                icon = Icons.Filled.Refresh,
+            )
+        }
+        SettingsDivider()
+        SettingsRow(
             stringResource(R.string.cert_import),
             Modifier.clickable { picker.launch(arrayOf("*/*")) },
             subtitle = stringResource(R.string.cert_import_sub),
@@ -430,6 +493,14 @@ private fun CertificateSection() {
         }
     }
 
+    linkDialog?.let { request ->
+        LinkDialog(request, onDismiss = { linkDialog = null }) {
+            linkDialog = null
+            notice = context.getString(R.string.cert_link_done)
+            refresh++
+        }
+    }
+
     pendingUri?.let { uri ->
         PasswordDialog(
             onDismiss = { pendingUri = null },
@@ -449,6 +520,75 @@ private fun CertificateSection() {
             },
         )
     }
+}
+
+/** What the link dialog opens with: blank, or the saved link to fetch again straight away. */
+private class LinkRequest(val cert: String = "https://", val key: String? = null, val start: Boolean = false)
+
+/**
+ * Fetches a certificate from a link (issue #15). It asks for more only when the file needs it:
+ * the password of a .p12, or the link to a key that came separately.
+ */
+@Composable
+private fun LinkDialog(request: LinkRequest, onDismiss: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cert by remember { mutableStateOf(request.cert) }
+    var key by remember { mutableStateOf(request.key) }
+    var password by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun go() {
+        busy = true
+        error = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { app.seb3thehacker.gearslip.CertFromLink.import(context, cert, key?.takeIf { it.isNotBlank() }, password) }
+            }
+            busy = false
+            result.onSuccess { outcome ->
+                when (outcome) {
+                    app.seb3thehacker.gearslip.CertFromLink.Outcome.Done -> onDone()
+                    app.seb3thehacker.gearslip.CertFromLink.Outcome.NeedsKey -> if (key == null) key = "https://" else error = context.getString(R.string.cert_link_key_note)
+                    app.seb3thehacker.gearslip.CertFromLink.Outcome.NeedsPassword -> if (password == null) password = "" else error = context.getString(R.string.cert_import_failed)
+                }
+            }.onFailure { error = context.getString(R.string.cert_link_failed, it.message.orEmpty()) }
+        }
+    }
+    LaunchedEffect(request) { if (request.start) go() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cert_link_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.cert_link_note))
+                OutlinedTextField(
+                    cert, { cert = it }, label = { Text(stringResource(R.string.cert_link_label)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                key?.let { k ->
+                    Text(stringResource(R.string.cert_link_key_note), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        k, { key = it }, label = { Text(stringResource(R.string.cert_link_key)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                }
+                password?.let { p ->
+                    Text(stringResource(R.string.cert_link_password_note), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        p, { password = it }, label = { Text(stringResource(R.string.cert_link_password)) }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(::go, enabled = !busy) { Text(stringResource(if (busy) R.string.cert_downloading else R.string.cert_link_download)) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

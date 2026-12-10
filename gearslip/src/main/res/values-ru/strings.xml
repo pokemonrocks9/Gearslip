@@ -200,8 +200,6 @@
     <string name="car_right">Справа</string>
     <string name="car_left">Слева</string>
     <string name="car_autoplay">Воспроизводить при подключении</string>
-    <string name="car_more_lyrics">Больше источников текстов</string>
-    <string name="car_more_lyrics_note">Также спрашивает BetterLyrics и KuGou, которые тогда получают название и исполнителя песни. Если выключено, спрашивает только LRCLIB.</string>
     <string name="car_spoken_directions">Голосовые подсказки</string>
     <string name="car_spoken_directions_note">Выключите, если голос вашего навигатора уже звучит в машине.</string>
     <string name="car_phone_speech">Распознавание речи телефона</string>
@@ -213,7 +211,7 @@
     <string name="car_vehicle_data_note">Добавляет плитку «Данные автомобиля»: живой вывод датчиков машины. Названия полей остаются догадками, пока вы не увидите, как одно из них меняется.</string>
     <string name="car_adaptive_video">Адаптивное качество видео</string>
     <string name="car_adaptive_video_note">Снижает качество картинки, когда машина или её Wi-Fi не успевают, и снова повышает, когда могут. Действует со следующего подключения.</string>
-    <string name="web_page_note">Показывается приложением «Браузер» в машине. Если пусто, открывается DuckDuckGo. Действует со следующего подключения.</string>
+    <string name="web_page_note">Показывается приложением «Браузер» в машине. Если пусто, открывается стартовая страница с закладками. Применяется при следующем подключении.</string>
     <string name="car_audio">Звук в машине</string>
     <string name="car_audio_bt">Bluetooth (рекомендуется)</string>
     <string name="car_audio_bt_sub">Никаких запросов в каждой поездке, а голос навигатора звучит в машине</string>
@@ -298,8 +296,7 @@
     <string name="update_dialog_status">Версия %1$s. %2$s.</string>
 
     <!-- About and support -->
-    <string name="about_give_regularly">Поддерживать еженедельно или ежемесячно</string>
-    <string name="about_bmac_sub" formatted="false">Разово или ежемесячно, картой. Buy Me a Coffee берёт 5%</string>
+    <string name="about_bmac_sub" formatted="false">Разово или ежемесячно, картой</string>
     <string name="about_give_once">Поддержать разово</string>
     <string name="about_any_amount">Любая сумма, картой</string>
     <string name="about_monero_sub">Откройте кошелёк или скопируйте адрес</string>
@@ -361,7 +358,6 @@
 
     <!-- Donate prompt -->
     <string name="donate_title">Рад, что поездка удалась</string>
-    <string name="donate_liberapay">Поддержать на Liberapay</string>
     <string name="donate_bmac">Угостите меня кофе</string>
     <string name="donate_card">Поддержать разово картой</string>
 
@@ -431,8 +427,6 @@
     <string name="carset_fit">Подогнать под экран</string>
     <string name="off">Выкл.</string>
     <string name="on">Вкл.</string>
-    <string name="carset_lyrics_from">Тексты из</string>
-    <string name="carset_more_sources">Больше источников</string>
     <string name="carset_hide">Скрыть</string>
     <string name="carset_show">Показать</string>
     <string name="carset_phone">Телефон</string>
@@ -442,7 +436,7 @@
     <string name="carset_build">Сборка</string>
     <string name="carset_whats_new_after">Что нового после обновлений</string>
     <string name="carset_whats_new_after_sub">Показать список изменений один раз, при первом подключении машины после обновления.</string>
-    <string name="carset_web_default">DuckDuckGo (по умолчанию) - нажмите, чтобы задать другую страницу</string>
+    <string name="carset_web_default">Стартовая страница (по умолчанию) — нажмите, чтобы указать страницу</string>
     <string name="carset_web_note">Показывается приложением «Браузер» в лаунчере. Действует со следующего подключения.</string>
     <string name="carset_screen_fit">Подгонка экрана</string>
     <string name="carset_top">Сверху</string>
@@ -461,7 +455,6 @@
     <string name="carset_px">%1$dpx</string>
 
     <!-- Car media app -->
-    <string name="media_open_on_phone">Открыть на телефоне</string>
     <string name="media_now_playing">Сейчас играет</string>
     <string name="media_up_next">Далее</string>
     <string name="media_browse">Обзор</string>
@@ -471,7 +464,7 @@
     <string name="media_press_play">Нажмите воспроизведение, чтобы продолжить с того места, где остановились, или найдите что-нибудь в «Обзоре».</string>
 
     <string name="media_keeps_library">%1$s не открывает свою библиотеку.</string>
-    <string name="media_needs_access">Gearslip всё равно может им управлять, если получит доступ к уведомлениям на телефоне. Разрешите его в Настройки &gt; Уведомления &gt; Доступ к уведомлениям.</string>
+    <string name="media_needs_access">Gearslip всё равно сможет его воспроизводить, когда получит доступ к уведомлениям. Разрешите его на телефоне, когда припаркуетесь.</string>
     <string name="media_not_running">%1$s не запущено.</string>
     <string name="media_not_running_body">%1$s играет через плеер Gearslip, но только пока открыто на телефоне. Откройте его один раз, и оно продолжит играть здесь, в машине.</string>
     <string name="media_open_app">Открыть %1$s</string>
@@ -664,7 +657,7 @@
     <string name="notif_title">Уведомления</string>
     <string name="notif_clear_all">Очистить все</string>
     <string name="notif_empty">Пока ничего. Новые уведомления с телефона появятся здесь.</string>
-    <string name="notif_off">Уведомления выключены. Разрешите Gearslip в Настройки &gt; Уведомления &gt; Доступ к уведомлениям на телефоне.</string>
+    <string name="notif_off">Gearslip нужен доступ к уведомлениям, чтобы показывать их здесь. Разрешите его на телефоне, когда припаркуетесь.</string>
     <string name="notif_replied">Отвечено</string>
 
     <!-- Messages -->
@@ -850,4 +843,144 @@
     <string name="settings_language">Язык</string>
     <string name="settings_language_phone">Как на телефоне</string>
     <string name="player_next_chapter">Следующая глава</string>
+    <string name="allow_on_phone">Разрешить на телефоне</string>
+    <string name="app_all_apps">Все приложения</string>
+    <string name="bt_address_car_note">Когда припаркуетесь, завершите один шаг настройки на телефоне.</string>
+    <string name="bt_address_card_body">Некоторые машины остаются на связи, только если знают Bluetooth-адрес телефона. Android скрывает его от приложений, поэтому скопируйте его в разделе «О телефоне». Нажмите и удерживайте там Bluetooth-адрес, нажмите «Копировать» и вернитесь.</string>
+    <string name="bt_address_card_title">Помогите %1$s узнать этот телефон</string>
+    <string name="bt_address_not_now">Не сейчас</string>
+    <string name="bt_address_open">Открыть «О телефоне»</string>
+    <string name="bt_address_type">Ввести вручную</string>
+    <string name="bt_address_use_body">Gearslip передаст его машине, чтобы она знала, что это сопряжённый телефон.</string>
+    <string name="bt_address_use_title">Использовать этот Bluetooth-адрес?</string>
+    <string name="bt_address_your_car">машине</string>
+    <string name="car_apps_finding">Поиск приложений…</string>
+    <string name="car_apps_none">Приложения для машины не найдены</string>
+    <string name="car_apps_sub">Выберите, какие приложения будут в машине</string>
+    <string name="car_audio_blocked">%1$s не даёт другим приложениям воспроизводить свой звук, поэтому он не дойдёт до машины через Gearslip. Попробуйте другое музыкальное приложение.</string>
+    <string name="car_audio_switched">Эта машина выключает музыку по Bluetooth, пока работает Gearslip, поэтому музыка теперь идёт через Gearslip. Разрешите запрос на телефоне.</string>
+    <string name="car_autoplay_note">Продолжает музыку с того места, где она остановилась, как только машина подключится.</string>
+    <string name="car_density">Плотность экрана машины</string>
+    <string name="car_density_note">Крупнее текст и элементы управления, в том числе в приложениях. Попробуйте 200 DPI с размером «Обычный». Чтобы применить, переподключите машину или заново откройте предпросмотр. Если элементы обрезаются, выберите меньше DPI или «От машины».</string>
+    <string name="car_directions_over_music">Подсказки через канал музыки</string>
+    <string name="car_directions_over_music_note">Для машины, которая теряет связь или перезагружается после голосовой подсказки. Gearslip подмешивает каждую подсказку в музыку вместо канала навигации машины.</string>
+    <string name="car_experimental_note">Функции, которые ещё тестируются. Они могут работать не в каждой машине.</string>
+    <string name="car_player_beside_map_note">Сторона карты, к которой прикрепляется плеер, когда вы нажимаете его кнопку закрепления.</string>
+    <string name="carset_advanced">Дополнительно</string>
+    <string name="carset_experimental_heading">Экспериментальное</string>
+    <string name="carset_fit_needs_car">Подключите машину, чтобы сохранить для неё эту подгонку.</string>
+    <string name="choice_density_car">От машины</string>
+    <string name="choice_density_dpi">%1$d DPI</string>
+    <string name="choice_density_custom">Своё значение…</string>
+    <string name="dialer_missed">Пропущенный · %1$s</string>
+    <string name="dialer_no_recents">Нет недавних вызовов.</string>
+    <string name="dialer_recents">Недавние</string>
+    <string name="dialer_recents_needs_permission">Gearslip нужно разрешение «Список вызовов», чтобы показать недавние вызовы.</string>
+    <string name="help_bluetooth_first">Подключите Bluetooth раньше кабеля.</string>
+    <string name="help_bluetooth_first_detail">Если музыка по Bluetooth не подключается, дайте машине сначала найти телефон по Bluetooth, а потом подключите кабель. Некоторые машины путаются, когда кабель первый.</string>
+    <string name="help_usb_data">Разрешите передачу данных по USB.</string>
+    <string name="help_usb_data_detail">GrapheneOS может блокировать данные на порту USB. Если управление портом USB-C стоит на «Только зарядка», машина никогда не увидит телефон, даже с кабелем для данных. Разрешите передачу данных.</string>
+    <string name="launcher_in_car">Это устройство подключено к машине, поэтому Gearslip на экране машины.</string>
+    <string name="launcher_open_gearslip">Открыть Gearslip</string>
+    <string name="nav_arrival">прибытие</string>
+    <string name="nav_lane_any">Любая полоса</string>
+    <string name="nav_lane_from_left">Займите %1$d-ю полосу слева</string>
+    <string name="nav_lane_from_right">Займите %1$d-ю полосу справа</string>
+    <plurals name="nav_lane_left">
+        <item quantity="one">Займите левую полосу</item>
+        <item quantity="few">Займите одну из %d левых полос</item>
+        <item quantity="many">Займите одну из %d левых полос</item>
+        <item quantity="other">Займите одну из %d левых полос</item>
+    </plurals>
+    <string name="nav_lane_middle">Займите среднюю полосу</string>
+    <string name="nav_lane_middle_lanes">Займите средние полосы</string>
+    <plurals name="nav_lane_right">
+        <item quantity="one">Займите правую полосу</item>
+        <item quantity="few">Займите одну из %d правых полос</item>
+        <item quantity="many">Займите одну из %d правых полос</item>
+        <item quantity="other">Займите одну из %d правых полос</item>
+    </plurals>
+    <string name="nav_to_go">осталось</string>
+    <string name="privacy_policy">Политика конфиденциальности</string>
+    <string name="privacy_policy_sub">Что Gearslip отправляет, кому и зачем</string>
+    <string name="settings_bt_address">Bluetooth-адрес телефона</string>
+    <string name="settings_bt_address_hint">Скопируйте его в настройках Android, в разделе «О телефоне». Gearslip передаст его машине, чтобы она знала, что телефон на кабеле — сопряжённый.</string>
+    <string name="settings_bt_address_invalid">Это не Bluetooth-адрес. Он выглядит так: 12:34:56:78:9A:BC.</string>
+    <string name="settings_bt_address_off">Не задан. Только для машины, которая отключает Bluetooth, когда Gearslip подключается.</string>
+    <string name="settings_use_as_launcher">Использовать как лаунчер</string>
+    <string name="settings_use_as_launcher_off">Для магнитолы или планшета на приборной панели. Экран машины Gearslip станет главным экраном этого устройства.</string>
+    <string name="settings_use_as_launcher_on">Gearslip может быть главным экраном этого устройства. Выберите его в разделе «Главный экран по умолчанию».</string>
+    <string name="status_no_car">Телефон заряжается, но ни одна машина не ответила. Некоторые кабели только заряжают; попробуйте кабель, который передаёт данные.</string>
+    <string name="status_no_car_graphene">Телефон заряжается, но ни одна машина не ответила. Проверьте, что управление портом USB-C в разделе «Безопасность и конфиденциальность» разрешает данные и не стоит на «Только зарядка».</string>
+    <string name="status_open_settings">Открыть настройки</string>
+    <string name="status_stuck_cable">Машина ещё не показала Gearslip. Отключите кабель, подождите несколько секунд и подключите снова. Если это повторяется, попробуйте другой кабель или порт USB и поделитесь журналом в issue.</string>
+    <string name="status_stuck_wireless">Машина ещё не показала Gearslip. Выключите и снова включите машину или подключитесь кабелем. Если это повторяется, поделитесь журналом в issue.</string>
+    <string name="update_installed_text">Установлено по Wi-Fi, пока машина не была подключена.</string>
+    <string name="update_installed_title">Gearslip обновлён до %1$s</string>
+    <string name="update_silent">Устанавливать обновления самостоятельно</string>
+    <string name="update_silent_sub">Только готовые версии, по Wi-Fi, когда машина не подключена</string>
+    <string name="assist_listening">Слушаю…</string>
+    <string name="assist_one_moment">Секунду…</string>
+    <string name="assist_examples">Попробуйте «navigate home» или «play» и исполнителя. Скажите «help», чтобы узнать больше.</string>
+    <string name="assist_grant">Разрешить</string>
+    <string name="density_custom_title">Своя плотность</string>
+    <string name="density_custom_label">DPI</string>
+    <string name="density_custom_note">Любое значение от %1$d до %2$d. Меньше — больше помещается на экране, больше — всё крупнее.</string>
+    <string name="web_add_bookmark">Добавить</string>
+    <string name="web_done">Готово</string>
+    <string name="web_remove_bookmark">Удалить %1$s</string>
+    <string name="web_bookmark_added">Добавлено на стартовую страницу</string>
+    <string name="web_bookmark_removed">Удалено со стартовой страницы</string>
+    <string name="web_bookmark_this">Добавить на стартовую страницу</string>
+    <string name="web_remove_this_bookmark">Удалить со стартовой страницы</string>
+    <string name="browser_search_engine">Поисковая система</string>
+    <string name="browser_bookmarks">Закладки</string>
+    <string name="browser_bookmarks_note">Показываются плитками на стартовой странице браузера. Страницу можно также отправить в Gearslip из любого браузера.</string>
+    <string name="browser_add_bookmark">Добавить закладку</string>
+    <string name="browser_bookmark_name">Название</string>
+    <string name="browser_bookmark_address">Веб-адрес</string>
+    <string name="browser_remove">Удалить</string>
+    <string name="browser_adblock">Блокировать рекламу и трекеры</string>
+    <string name="browser_adblock_note">Использует списки фильтров, которые раз в неделю обновляются по Wi-Fi с сайтов, где их публикуют.</string>
+    <string name="browser_youtube">Блокировать рекламу в видео YouTube</string>
+    <string name="browser_youtube_note">Пропускает рекламу внутри видео. YouTube часто меняется, поэтому выключите это, если видео перестанут воспроизводиться.</string>
+    <string name="browser_filter_lists">Списки фильтров</string>
+    <string name="browser_add_list">Добавить список фильтров</string>
+    <string name="browser_list_address">Адрес списка</string>
+    <string name="browser_list_note">Любой список в формате Adblock Plus, например для вашего языка или региона.</string>
+    <string name="browser_update_lists">Обновить списки</string>
+    <string name="browser_lists_status">Правил: %1$d, обновлено %2$s</string>
+    <string name="browser_lists_never">Правил: %1$d, из встроенной в Gearslip копии</string>
+    <string name="browser_updating">Обновление…</string>
+    <string name="browser_update_failed">Не удалось обновить. %1$s</string>
+    <string name="browser_shared_added">Добавлено на стартовую страницу Gearslip</string>
+    <string name="browser_shared_not_url">Это не веб-адрес</string>
+    <string name="browser_share_label">Стартовая страница Gearslip</string>
+    <string name="summary_adblock_on">Реклама блокируется</string>
+    <string name="summary_adblock_off">Реклама не блокируется</string>
+    <string name="car_nav_mic">Кнопка микрофона</string>
+    <string name="car_nav_mic_note">Кнопка ассистента на панели навигации. Голосовая кнопка машины работает в любом случае.</string>
+    <string name="car_apps_add">Добавить приложение</string>
+    <string name="car_apps_add_note">Для приложения, которого нет в машине: его музыка играет через плеер Gearslip, или его сообщения показываются в «Сообщениях».</string>
+    <string name="car_apps_add_pick">Выберите приложение</string>
+    <string name="car_apps_add_as">Показывать %1$s как</string>
+    <string name="car_apps_as_media">Музыка и аудио</string>
+    <string name="car_apps_as_media_note">Сейчас играет: воспроизведение, пауза и переключение. Библиотеки для просмотра нет.</string>
+    <string name="car_apps_as_messaging">Сообщения</string>
+    <string name="car_apps_as_messaging_note">Его уведомления, прочитанные вслух, с ответами.</string>
+    <string name="car_apps_added_by_you">Добавлено вами</string>
+    <string name="car_apps_remove">Удалить %1$s</string>
+    <string name="cert_link">Скачать по ссылке</string>
+    <string name="cert_link_sub">Файл сертификата, которому вы доверяете, по адресу, который вы вставите</string>
+    <string name="cert_link_title">Сертификат по ссылке</string>
+    <string name="cert_link_note">Вставьте адрес файла .p12 или сертификата с ключом в формате PEM или DER. Gearslip преобразует его в нужный машине вид.</string>
+    <string name="cert_link_label">Ссылка на сертификат или .p12</string>
+    <string name="cert_link_key">Ссылка на закрытый ключ</string>
+    <string name="cert_link_key_note">Это сертификат без ключа. Вставьте также ссылку на ключ.</string>
+    <string name="cert_link_password">Пароль</string>
+    <string name="cert_link_password_note">У этого файла есть пароль.</string>
+    <string name="cert_link_download">Скачать</string>
+    <string name="cert_link_again">Скачать снова</string>
+    <string name="cert_link_done">Скачано и преобразовано. Будет использоваться со следующего подключения.</string>
+    <string name="cert_link_failed">Не удалось использовать. %1$s</string>
 </resources>

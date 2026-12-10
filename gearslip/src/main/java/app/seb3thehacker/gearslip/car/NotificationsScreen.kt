@@ -97,7 +97,8 @@ fun NotificationsSection() {
             }
         }
 
-        if (history.isEmpty()) {
+        // With access off, "nothing yet" would promise notifications that can't come.
+        if (history.isEmpty() && listening) {
             Text(
                 stringResource(R.string.notif_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -113,10 +114,11 @@ fun NotificationsSection() {
 
 @Composable
 internal fun AccessBanner(onOpen: () -> Unit) {
+    // A setting left off, not a fault: a quiet card, as Android Auto shows one, rather than red.
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
         Row(
@@ -124,13 +126,13 @@ internal fun AccessBanner(onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Filled.Warning, contentDescription = null)
+            Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Text(
                 stringResource(R.string.notif_off),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            GsButton(onClick = onOpen) { Text(stringResource(R.string.guide_open)) }
+            GsButton(onClick = onOpen, tone = GsTone.Tonal) { Text(stringResource(R.string.allow_on_phone)) }
         }
     }
 }
@@ -138,14 +140,14 @@ internal fun AccessBanner(onOpen: () -> Unit) {
 @Composable
 private fun NotificationRow(n: CarNotification, onReply: (CarNotification) -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(12.dp),
+            Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             NotificationIcon(n)
             Column(Modifier.weight(1f)) {
@@ -155,10 +157,10 @@ private fun NotificationRow(n: CarNotification, onReply: (CarNotification) -> Un
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (n.title.isNotBlank()) {
-                    Text(n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (n.text.isNotBlank()) {
-                    Text(n.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(n.text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             when {
@@ -176,7 +178,7 @@ private fun NotificationRow(n: CarNotification, onReply: (CarNotification) -> Un
 internal fun NotificationIcon(n: CarNotification, size: androidx.compose.ui.unit.Dp = 44.dp) {
     val icon = n.icon
     if (icon != null) {
-        Image(icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size).clip(RoundedCornerShape(10.dp)))
+        Image(icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size).clip(MaterialTheme.shapes.medium))
     } else {
         Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(size))
     }

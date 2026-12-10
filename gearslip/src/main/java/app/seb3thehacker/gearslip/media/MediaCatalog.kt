@@ -1,5 +1,7 @@
 package app.seb3thehacker.gearslip.media
 
+import app.seb3thehacker.gearslip.host.CustomCarApps
+
 import app.seb3thehacker.gearslip.host.AndroidAuto
 import app.seb3thehacker.gearslip.host.CarDescriptor
 import app.seb3thehacker.gearslip.host.KnownApps
@@ -16,8 +18,8 @@ class MediaApp(
     /** Whose audio to capture: playback capture is scoped to one uid so nothing else leaks in. */
     val uid: Int,
     /**
-     * No car library at all (YouTube, a podcast app, a browser tab): found only by its playback
-     * session, so the player drives that session and never tries to browse.
+     * Added by the driver rather than found (issue #84): there's no library to connect to, so
+     * the player goes straight to the app's playback session, as it does for Spotify.
      */
     val sessionOnly: Boolean = false,
 )
@@ -38,7 +40,6 @@ object MediaCatalog {
             .asSequence()
             .filter { it.serviceInfo.packageName != context.packageName }
             .filterNot { AndroidAuto.matches(it.serviceInfo.packageName, it.loadLabel(manager).toString()) }
-            .filterNot { KnownApps.isHidden(it.serviceInfo.packageName) }
             .filter { declaresMedia(manager, it.serviceInfo) }
             .map {
                 val info = it.serviceInfo
@@ -49,8 +50,9 @@ object MediaCatalog {
                 )
             }
             .distinctBy { it.component.packageName }
-            .sortedBy { it.label.lowercase() }
             .toList()
+            .let { found -> found + added(context, found.map { it.component.packageName }.toSet()) }
+            .sortedBy { it.label.lowercase() }
     }
 
     /**
@@ -58,7 +60,7 @@ object MediaCatalog {
      * session-only if it doesn't - so anything with a media session can be driven from the car.
      */
     fun forPackage(context: Context, packageName: String): MediaApp? {
-        if (packageName == context.packageName || KnownApps.isHidden(packageName)) return null
+        if (packageName == context.packageName || KnownApps.isBroken(context, packageName)) return null
         val manager = context.packageManager
         val app = runCatching { manager.getApplicationInfo(packageName, 0) }.getOrNull() ?: return null
         val label = app.loadLabel(manager).toString()
@@ -73,8 +75,23 @@ object MediaCatalog {
         }
     }
 
-    /** Placeholder class for a session-only player's component: nothing ever binds to it. */
-    private const val SESSION_ONLY_CLASS = "gearslip.SessionOnly"
+    /** The music apps the driver added by hand, unless the app has since become a car app itself. */
+    private fun added(context: Context, found: Set<String>): List<MediaApp> {
+        val manager = context.packageManager
+        return CustomCarApps.of(context, CustomCarApps.Kind.MEDIA).filter { it.packageName !in found }.mapNotNull { custom ->
+            val info = runCatching { manager.getApplicationInfo(custom.packageName, 0) }.getOrNull() ?: return@mapNotNull null
+            MediaApp(
+                // No service to bind: the class name only keeps the component unique and readable.
+                component = ComponentName(custom.packageName, SESSION_ONLY_CLASS),
+                label = info.loadLabel(manager).toString(),
+                uid = info.uid,
+                sessionOnly = true,
+            )
+        }
+    }
+
+    /** What an added app's component names, since it has no browser service. */
+    const val SESSION_ONLY_CLASS = "gearslip.session-only"
 
     /** A descriptor that can't be read keeps the app, rather than dropping a real player over an odd manifest. */
     private fun declaresMedia(manager: PackageManager, service: android.content.pm.ServiceInfo): Boolean {
