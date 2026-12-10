@@ -96,11 +96,11 @@ object UpdateChecker {
 
     /** Automatic installs wait this long after a release goes up, so a bad one can be pulled first. */
     internal const val SILENT_HOLD_MS = 3 * DAY_MS
-    private const val LATEST = "https://api.github.com/repos/twinksoftware/gearslip/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/pokemonrocks9/gearslip/releases/latest"
     /** Newest first, pre-releases included. Ten covers any run of betas between two releases. */
     /** Where GitHub serves a release's files from, lowercased. */
-    private const val RELEASES_PATH = "/twinksoftware/gearslip/releases/download/"
-    private const val ALL = "https://api.github.com/repos/twinksoftware/gearslip/releases?per_page=10"
+    private const val RELEASES_PATH = "/pokemonrocks9/gearslip/releases/download/"
+    private const val ALL = "https://api.github.com/repos/pokemonrocks9/gearslip/releases?per_page=10"
 
     /** Set when the driver tapped Install but first had to allow installs from Gearslip. */
     @Volatile private var installWhenAllowed = false
@@ -523,7 +523,7 @@ object UpdateChecker {
     }
 
     /**
-     * Only Gearslip's own releases: the address has to be on GitHub, under twinksoftware, over
+     * Only Gearslip's own releases: the address has to be on GitHub, under pokemonrocks9, over
      * HTTPS, and GitHub has to say what the file's SHA-256 is, so a damaged or swapped file never
      * reaches the installer.
      */
